@@ -59,7 +59,7 @@ struct TripsView: View {
                     TripDeck(
                         trips: trips,
                         index: Binding(get: { focusedIndex }, set: { index = $0 }),
-                        onOpen: { path.append(TripRoute(id: $0.id, section: preferredSection)) },
+                        onOpen: { path.append(TripRoute(id: $0.id)) },
                         onEdit: { editing = $0 },
                         onChangeCover: { coverTarget = $0.id },
                         onRemoveCover: { trip in withAnimation { store.removeCoverPhoto(for: trip.id) } },
@@ -309,11 +309,6 @@ struct TripsView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
-    }
-
-    /// Anketteki ilgiye göre seyahat açılınca ilk gelen sekme.
-    private var preferredSection: TripDetailView.TripSection {
-        TripDetailView.TripSection(rawValue: store.preferences.preferredSection) ?? .plan
     }
 
     /// Odaktaki seyahatin renginden gelen yumuşak ışık.
