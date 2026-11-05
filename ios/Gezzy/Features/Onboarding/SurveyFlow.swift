@@ -387,6 +387,8 @@ private struct InterestsPage: View {
 
 private struct RoutePage: View {
     @Binding var choice: RouteReporter.Choice?
+    @Environment(Entitlements.self) private var entitlements
+    private var isPremium: Bool { entitlements.isPremium }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -397,7 +399,20 @@ private struct RoutePage: View {
                 .staggered(0)
             RouteSharingPrompt(choice: $choice)
                 .staggered(1)
+            if choice == .no && !isPremium {
+                Label {
+                    Text("Sorun değil. Paylaşmadan kullanmak Premium ile mümkün; Devam'a basınca seçenekleri gösteririz, istersen geçebilirsin.")
+                        .font(.caption)
+                        .foregroundStyle(Color.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "crown.fill").foregroundStyle(Accent.orange.base)
+                }
+                .tray(padding: 14)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
+        .animation(.spring(duration: 0.35), value: choice)
     }
 }
 

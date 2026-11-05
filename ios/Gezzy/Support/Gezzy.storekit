@@ -82,6 +82,36 @@
           "referenceName" : "Premium Monthly",
           "subscriptionGroupID" : "21584736",
           "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+
+          ],
+          "codeOffers" : [
+
+          ],
+          "displayPrice" : "359.99",
+          "familyShareable" : false,
+          "groupNumber" : 1,
+          "internalID" : "67392099",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "İlk sefere özel %40 indirimli yıllık Premium",
+              "displayName" : "Premium (Yıllık, %40 indirim)",
+              "locale" : "tr"
+            },
+            {
+              "description" : "First-time 40% off yearly Premium",
+              "displayName" : "Premium (Yearly, 40% off)",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "gezzy.premium.yearly.offer",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "Premium Yearly First-Time Offer",
+          "subscriptionGroupID" : "21584736",
+          "type" : "RecurringSubscription"
         }
       ]
     }

@@ -33,6 +33,8 @@ struct OnboardingView: View {
     /// Rota paylaşım cevabı; "Devam" ile kaydedilir. Önceden seçili değil.
     @State private var routeChoice: RouteReporter.Choice? = RouteReporter.shared.choice
     @State private var isShowingPaywall = false
+    /// "Hayır" sonrası teklif bu ilk açılışta bir kez gösterilir; geri dönüp yeniden Devam'a basınca tekrar açılmaz.
+    @State private var didOfferPremium = false
     @FocusState private var isNameFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -76,10 +78,9 @@ struct OnboardingView: View {
         .sensoryFeedback(.success, trigger: confettiShots)
         .task { await checkCloud() }
         .interactiveDismissDisabled()
-        .sheet(isPresented: $isShowingPaywall) { PaywallSheet(reason: .dataSharingDeclined) }
-        .onChange(of: routeChoice) { _, choice in
-            // "Hayır" seçildiği anda paywall; kapanınca ankette kalınır.
-            if choice == .no { isShowingPaywall = true }
+        // "Hayır" deyip Devam'a basınca premium teklifi; satın alsa da kapatsa da anket sürer.
+        .sheet(isPresented: $isShowingPaywall, onDismiss: advanceAfterPaywall) {
+            PaywallSheet(reason: .dataSharingDeclined)
         }
     }
 
@@ -414,12 +415,22 @@ struct OnboardingView: View {
 
     private func advanceSurvey() {
         autoAdvance?.cancel()
+        if surveyPage == .route, routeChoice == .no, !entitlements.isPremium, !didOfferPremium {
+            didOfferPremium = true
+            isShowingPaywall = true
+            return
+        }
         if let next = surveyPage.next(isPremium: entitlements.isPremium) {
             turn(forward: true) { surveyPage = next }
         } else {
             saveRouteChoice()
             go(.cloud)
         }
+    }
+
+    private func advanceAfterPaywall() {
+        guard step == .survey, surveyPage == .route else { return }
+        advanceSurvey()
     }
 
     /// Tek seçimli soruda seçimin animasyonu görünsün diye kısa bir bekleyişten sonra ilerler.
