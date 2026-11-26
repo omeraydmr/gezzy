@@ -30,6 +30,10 @@ targets:
         CKSharingSupported: true
         UIBackgroundModes:
           - remote-notification
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.omeraydemir.gezzy.album-sync
+          - com.omeraydemir.gezzy.album-prepare.*
         CFBundleURLTypes:
           - CFBundleURLName: com.omeraydemir.gezzy
             CFBundleURLSchemes:

@@ -50,6 +50,8 @@ final class CloudSync {
 
     /// Bu oturumda en az bir çekme başarıyla bitti mi; bitmeden paylaşılan bölgeler (`sharedZones`) bilinmez.
     @ObservationIgnored private(set) var hasPulled = false
+    /// `start(with:)` bu oturumda çağrıldı mı; arka plan görevi sahne açılmadan başlatırsa çift başlatmayı önler.
+    @ObservationIgnored private(set) var hasStarted = false
 
     /// Albüm dosyası bu seyahate güvenle yüklenebilir mi: iCloud hazır, bölgeler çözülmüş,
     /// katıldığımız seyahatin paylaşılan bölgesi biliniyor ve yazma yetkimiz var.
@@ -78,6 +80,7 @@ final class CloudSync {
     // MARK: Lifecycle
 
     func start(with store: TripStore) async {
+        hasStarted = true
         self.store = store
         do {
             let account = try await container.accountStatus()

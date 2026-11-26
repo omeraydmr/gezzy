@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import GezzyKit
+import UIKit
 
 /// Ortak albüm: kişi onay verdiyse ve albüm açıksa (en az iki onay) seyahat günlerindeki fotoğraflarını
 /// seçilen kalitede (Optimize: 2048 px JPEG, Orijinal: özgün dosya) hazırlar ve albüme ekler; dosyalar iCloud eşitlemesiyle ekibe gider.
@@ -12,6 +13,25 @@ final class AlbumSync {
     /// Seyahat → (hazırlanan, toplam) ilerleme; yükleme sürerken dolu.
     private(set) var progress: [UUID: (done: Int, total: Int)] = [:]
     @ObservationIgnored private var running: Set<UUID> = []
+
+    func isRunning(_ tripID: UUID) -> Bool { running.contains(tripID) }
+
+    /// Uygulama arka plana geçerken hazırlamayı kısa süre sürdürür; süre biterse kalanlar sonraki fırsata kalır.
+    @MainActor private final class BackgroundToken {
+        private var id: UIBackgroundTaskIdentifier = .invalid
+        private(set) var expired = false
+        init(name: String) {
+            id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+                self?.expired = true
+                self?.end()
+            }
+        }
+        func end() {
+            guard id != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(id)
+            id = .invalid
+        }
+    }
 
     private static let excludedKey = "gezzy.album.excluded"
 
@@ -30,7 +50,9 @@ final class AlbumSync {
         guard let trip = store.trip(tripID), SharedAlbum.canView(store.me.id, in: trip), store.canEdit(trip),
               library.canRead, !running.contains(tripID) else { return }
         running.insert(tripID)
+        let token = BackgroundToken(name: "album-sync")
         defer {
+            token.end()
             running.remove(tripID)
             progress[tripID] = nil
         }
@@ -43,6 +65,8 @@ final class AlbumSync {
 
         var batch: [AlbumPhoto] = []
         for (index, source) in pending.enumerated() {
+            // Arka plan süresi doldu ya da arka plan görevi iptal edildi: kalanlar sonraki fırsata.
+            if token.expired || Task.isCancelled { break }
             progress[tripID] = (index, pending.count)
             // Kullanıcı bu sırada onayını geri çektiyse dur.
             guard let current = store.trip(tripID), SharedAlbum.canView(store.me.id, in: current),
@@ -96,6 +120,7 @@ final class AlbumSync {
     /// Onay ver; albüm açıldıysa yüklemeyi başlat.
     func consent(_ tripID: UUID, store: TripStore) {
         store.update(tripID) { SharedAlbum.consent(store.me.id, in: &$0) }
+        AlbumBackground.continueInBackground(tripID: tripID, tripName: store.trip(tripID)?.name ?? "")
         Task { await sync(tripID, store: store) }
     }
 

@@ -7,7 +7,7 @@ import UserNotifications
 @main
 struct GezzyApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var store = TripStore()
+    @State private var store = AppServices.store
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -38,7 +38,10 @@ struct GezzyApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { store.flush() }
+            if phase == .background {
+                store.flush()
+                AlbumBackground.schedule()
+            }
             if phase == .active {
                 NotificationScheduler.shared.appBecameActive()
                 Task { await CloudSync.shared.refresh() }
@@ -60,6 +63,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
         // CloudKit sessiz bildirimleri için (kullanıcıdan izin gerektirmez).
         application.registerForRemoteNotifications()
+        // Arka plan görevleri dönmeden önce kaydedilmeli.
+        AlbumBackground.register()
         return true
     }
 
