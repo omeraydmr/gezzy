@@ -817,16 +817,6 @@
         }
       }
     },
-    "Verini paylaşmadan Gezzy'yi destekle" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Support Gezzy without sharing your data"
-          }
-        }
-      }
-    },
     "Satın alımları geri yükle" : {
       "localizations" : {
         "en" : {
@@ -10472,42 +10462,22 @@
         }
       }
     },
-    "Rotanı başkalarına ilham yap" : {
+    "Rotan başkalarına ilham olur" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Let your route inspire others"
+            "value" : "Your route inspires others"
           }
         }
       }
     },
-    "Seyahat bitince — daha önce bitmiş seyahatlerin dahil — gittiğin yerler, sırası ve saatleri, kaç gece ve kaç kişi olduğun, harcama tutarların Gezzy'ye gider. Adın, otelin, uçuşun ve harcama başlıkların gitmez. Profil'den istediğin zaman değiştirebilirsin." : {
+    "Seyahat bitince — daha önce bitmiş seyahatlerin dahil — gittiğin yerler, sırası ve saatleri, kaç gece ve kaç kişi olduğun, harcama tutarların Gezzy'ye gider. Adın, otelin, uçuşun ve harcama başlıkların gitmez. Profil'den istediğin zaman kapatabilirsin." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When a trip ends — including trips you've already finished — the places you went, their order and times, how many nights and how many people you were, and your expense amounts go to Gezzy. Your name, hotel, flight and expense titles don't. You can change this anytime in Profile."
-          }
-        }
-      }
-    },
-    "Evet, paylaş" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yes, share"
-          }
-        }
-      }
-    },
-    "Hayır" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No"
+            "value" : "When a trip ends — including trips you've already finished — the places you went, their order and times, how many nights and how many people you were, and your expense amounts go to Gezzy. Your name, hotel, flight and expense titles don't. You can turn this off anytime in Profile."
           }
         }
       }
@@ -10518,16 +10488,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share my route with Gezzy"
-          }
-        }
-      }
-    },
-    "Premium'da rotan paylaşılmaz." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "With Premium, your route is never shared."
           }
         }
       }
