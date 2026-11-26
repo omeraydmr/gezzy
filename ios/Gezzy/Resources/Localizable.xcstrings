@@ -11309,6 +11309,46 @@
           }
         }
       }
+    },
+    "iCloud alanı dolu · %lld fotoğraf bekliyor" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud storage full · %lld photos waiting"
+          }
+        }
+      }
+    },
+    "Orijinal kalite çok yer kaplar; Profil'den Optimize'a geçebilirsin." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original quality takes a lot of space; you can switch to Optimized in Profile."
+          }
+        }
+      }
+    },
+    "Bağlantı bekleniyor · %lld fotoğraf" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for a connection · %lld photos"
+          }
+        }
+      }
+    },
+    "Wi-Fi bekleniyor · %lld fotoğraf" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for Wi-Fi · %lld photos"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

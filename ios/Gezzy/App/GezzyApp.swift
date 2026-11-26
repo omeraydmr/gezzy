@@ -22,6 +22,7 @@ struct GezzyApp: App {
                     async let premiumLoaded: Void = Entitlements.shared.load()
                     WidgetBridge.shared.tripsChanged(store.trips)
                     await CloudSync.shared.start(with: store)
+                    await AlbumUploader.shared.start(store: store)
                     NotificationScheduler.shared.documentsChanged(store.me.passport)
                     NotificationScheduler.shared.tripsChanged(store.trips)
                     LiveActivityController.refresh(trips: store.trips)
@@ -41,6 +42,7 @@ struct GezzyApp: App {
             if phase == .active {
                 NotificationScheduler.shared.appBecameActive()
                 Task { await CloudSync.shared.refresh() }
+                AlbumUploader.shared.kick()
                 LiveActivityController.refresh(trips: store.trips)
                 // Abonelik bitişi `Transaction.updates` ile gelmez; ön plana gelişte yeniden bakılır.
                 Task { await Entitlements.shared.refresh() }

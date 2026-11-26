@@ -131,6 +131,24 @@ struct SharedAlbumCard: View {
             }
             Text("Fotoğrafların hazırlanıyor…").font(.caption).foregroundStyle(Color.ink3)
         }
+        if let count = AlbumUploader.shared.waiting[trip.id], count > 0 {
+            switch AlbumUploader.shared.blocker {
+            case .quotaExceeded:
+                HStack {
+                    Label("iCloud alanı dolu · \(count) fotoğraf bekliyor", systemImage: "exclamationmark.icloud")
+                    Spacer()
+                    Button("Tekrar dene") { AlbumUploader.shared.retryAfterQuota() }
+                }
+                .font(.caption).foregroundStyle(Color.ink2)
+                if UploadSettings.shared.quality == .original {
+                    Text("Orijinal kalite çok yer kaplar; Profil'den Optimize'a geçebilirsin.").font(.caption).foregroundStyle(Color.ink3)
+                }
+            case .offline:
+                Label("Bağlantı bekleniyor · \(count) fotoğraf", systemImage: "wifi.slash").font(.caption).foregroundStyle(Color.ink2)
+            default:
+                Label("Wi-Fi bekleniyor · \(count) fotoğraf", systemImage: "wifi").font(.caption).foregroundStyle(Color.ink2)
+            }
+        }
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ownerChip(nil, title: String(localized: "Herkes · \(all.count)"))

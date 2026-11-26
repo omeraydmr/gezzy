@@ -61,7 +61,7 @@ final class CloudSync {
     /// Seyahat → paylaşılan veritabanındaki bölgesi (bizim olmayanlar için).
     private var sharedZones: [UUID: CKRecordZone.ID] = [:]
 
-    private var container: CKContainer { CloudConfig.container }
+    var container: CKContainer { CloudConfig.container }
     private let zoneID = CKRecordZone.ID(zoneName: "Trips", ownerName: CKCurrentUserDefaultName)
     private static let recordType = "Trip"
 
@@ -276,6 +276,7 @@ final class CloudSync {
             guard let trip = store.trip(id) else { continue }
             do {
                 try await save(trip)
+                AlbumUploader.shared.kick()
                 if sharedByMe.contains(id) { await applyPermissions(of: trip) }
             } catch let error as CKError where error.code == .permissionFailure {
                 // Sahip yetkimizi "sadece görür" yaptı: değişiklik sunucuya yazılamaz, tekrar denenmez.
@@ -327,13 +328,8 @@ final class CloudSync {
             guard let url = CoverImageStore.documents.fileURL(named: document.fileName) else { return nil }
             return UploadFile(kind: "document", name: document.fileName, url: url)
         }
-        // Ortak albüm: yalnızca bu kişinin kendi fotoğrafları yüklenir (başkalarınınki onların cihazından gelir).
-        let me = store?.me.id
-        let albumFiles: [UploadFile] = (trip.albumPhotos ?? []).filter { $0.ownerID == me }.compactMap { photo -> UploadFile? in
-            guard let url = CoverImageStore.album.fileURL(named: photo.fileName) else { return nil }
-            return UploadFile(kind: "album", name: photo.fileName, url: url)
-        }
-        let files = receiptFiles + documentFiles + albumFiles
+        // Ortak albüm dosyaları ağ politikasıyla ayrı yüklenir (AlbumUploader); burada yalnızca silinenler temizlenir.
+        let files = receiptFiles + documentFiles
         // Bu cihazın yüklediği ama artık hiçbir albümde olmayan fotoğrafların kayıtları silinir.
         // Yalnızca kendi yüklediklerine bakılır: ekipten yeni gelen ve seyahat kaydı henüz birleşmemiş
         // bir fotoğraf yanlışlıkla silinmesin.
@@ -358,9 +354,6 @@ final class CloudSync {
         for photo in photoRecords {
             if case .success? = results[photo.recordID] {
                 uploadedPhotos.insert(photo.recordID.recordName)
-                if photo["kind"] as? String == "album", let name = photo["name"] as? String {
-                    ownAlbumUploads[trip.id.uuidString, default: []].append(name)
-                }
             }
         }
         for (recordID, result) in deleteResults {
@@ -534,6 +527,18 @@ final class CloudSync {
         didSet { UserDefaults.standard.set(Array(uploadedPhotos), forKey: Self.uploadedKey) }
     }
 
+    var uploadedRecordNames: Set<String> { uploadedPhotos }
+
+    /// AlbumUploader başarılı yüklemeyi bildirir.
+    func markAlbumUploaded(_ fileName: String, tripID: UUID) {
+        uploadedPhotos.insert(AlbumUploadQueue.recordName(for: fileName))
+        if !ownAlbumUploads[tripID.uuidString, default: []].contains(fileName) {
+            ownAlbumUploads[tripID.uuidString, default: []].append(fileName)
+        }
+    }
+
+    func isUploaded(_ recordName: String) -> Bool { uploadedPhotos.contains(recordName) }
+
     private func importPhoto(_ record: CKRecord) {
         guard let name = record["name"] as? String, let asset = record["asset"] as? CKAsset, let url = asset.fileURL else { return }
         let kind = record["kind"] as? String ?? "receipt"
@@ -548,11 +553,11 @@ final class CloudSync {
 
     // MARK: Helpers
 
-    private func database(for tripID: UUID) -> CKDatabase {
+    func database(for tripID: UUID) -> CKDatabase {
         sharedZones[tripID] == nil ? container.privateCloudDatabase : container.sharedCloudDatabase
     }
 
-    private func recordID(for tripID: UUID) -> CKRecord.ID {
+    func recordID(for tripID: UUID) -> CKRecord.ID {
         CKRecord.ID(recordName: tripID.uuidString, zoneID: sharedZones[tripID] ?? zoneID)
     }
 
