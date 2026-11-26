@@ -79,7 +79,24 @@ final class CloudSync {
 
     // MARK: Lifecycle
 
+    /// Süren başlatma; arka plan görevi ile sahne (ya da tanıtım) aynı anda başlatırsa ikincisi onu bekler.
+    @ObservationIgnored private var starting: Task<Void, Never>?
+
+    /// Depo diskten yüklenmemişse (cihaz kilitliyken açılış) başlatılmaz: boş görünen depoya çekme yapılırsa
+    /// buluttaki kopyalar yerel-yalnız seyahatlerin yerini alırdı. Yüklenince çağıran yeniden dener.
     func start(with store: TripStore) async {
+        guard store.isLoaded else { return }
+        if let starting {
+            await starting.value
+            return
+        }
+        let task = Task { await performStart(with: store) }
+        starting = task
+        await task.value
+        starting = nil
+    }
+
+    private func performStart(with store: TripStore) async {
         hasStarted = true
         self.store = store
         do {
@@ -160,7 +177,8 @@ final class CloudSync {
     // MARK: Pull
 
     private func pull(notifyChanges: Bool = false) async {
-        guard let store else { return }
+        // Yüklenmemiş depoya birleştirme yapılmaz (bkz. `start`).
+        guard let store, store.isLoaded else { return }
         status = .syncing
         do {
             var needsPush: Set<UUID> = []
@@ -284,7 +302,7 @@ final class CloudSync {
     }
 
     private func push() async {
-        guard let store, !pending.isEmpty else { return }
+        guard let store, store.isLoaded, !pending.isEmpty else { return }
         let ids = pending
         pending.removeAll()
         status = .syncing

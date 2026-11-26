@@ -20,6 +20,10 @@ struct GezzyApp: App {
                 .task {
                     // Premium durumu diğer başlangıç işlerini bekletmeden yüklenir.
                     async let premiumLoaded: Void = Entitlements.shared.load()
+                    // Kilitliyken (arka planda) açıldıysak seyahatler cihaz açılınca okunur; boş depoyla
+                    // eşitleme, bildirim ya da widget güncellemesi yapılmaz.
+                    store.reloadIfNeeded()
+                    await store.waitUntilLoaded()
                     WidgetBridge.shared.tripsChanged(store.trips)
                     await CloudSync.shared.start(with: store)
                     await AlbumUploader.shared.start(store: store)
@@ -43,6 +47,8 @@ struct GezzyApp: App {
                 AlbumBackground.schedule()
             }
             if phase == .active {
+                // Yedek: koruma bildirimi kaçtıysa öne gelişte yeniden okunur.
+                store.reloadIfNeeded()
                 NotificationScheduler.shared.appBecameActive()
                 Task { await CloudSync.shared.refresh() }
                 AlbumUploader.shared.kick()

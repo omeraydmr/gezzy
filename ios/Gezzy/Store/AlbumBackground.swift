@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Foundation
 import GezzyKit
+import UIKit
 
 /// Ortak albüm için arka plan görevleri: periyodik tarama (BGProcessingTask) ve iOS 26'da kullanıcının başlattığı
 /// hazırlamanın sistem ilerlemesiyle sürmesi (BGContinuedProcessingTask).
@@ -27,6 +28,11 @@ enum AlbumBackground {
     /// Albümü açık ve tarama döneminde gezi varsa bir sonraki taramayı ister.
     static func schedule(now: Date = .now) {
         let store = AppServices.store
+        // Depo okunamadıysa (cihaz kilitli) seyahatler bilinmiyor: mevcut istek iptal edilmez, yenisi istenir.
+        guard store.isLoaded else {
+            submit(now: now)
+            return
+        }
         let active = store.trips.contains { trip in
             SharedAlbum.canView(store.me.id, in: trip)
                 && AlbumUploadQueue.isScanWindow(start: trip.startDate, end: trip.endDate, now: now)
@@ -35,6 +41,10 @@ enum AlbumBackground {
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: processingID)
             return
         }
+        submit(now: now)
+    }
+
+    private static func submit(now: Date) {
         let request = BGProcessingTaskRequest(identifier: processingID)
         request.requiresNetworkConnectivity = true
         request.requiresExternalPower = false
@@ -43,6 +53,15 @@ enum AlbumBackground {
     }
 
     private static func handle(_ task: BGProcessingTask) async {
+        // Cihaz kilitli: trips.json ve albüm dosyaları `.completeFileProtection` ile korunuyor, okunamaz.
+        // Boş görünen depoyla eşitleme ya da planlama yapılırsa yerel seyahatler kaybolabilir; sonraya bırakılır.
+        let store = AppServices.store
+        if UIApplication.shared.isProtectedDataAvailable { store.reloadIfNeeded() }
+        guard UIApplication.shared.isProtectedDataAvailable, store.isLoaded else {
+            submit(now: .now)
+            task.setTaskCompleted(success: false)
+            return
+        }
         let work = Task { @MainActor in
             let store = AppServices.store
             if !CloudSync.shared.hasStarted { await CloudSync.shared.start(with: store) }
