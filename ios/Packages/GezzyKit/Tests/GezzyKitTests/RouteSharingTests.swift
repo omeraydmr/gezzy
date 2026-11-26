@@ -8,6 +8,18 @@ final class RouteSharingTests: XCTestCase {
         XCTAssertFalse(RouteSharing.isEnabled(storedChoice: "no"))
     }
 
+    func testReportIDIsDeterministicPerTrip() {
+        let trip = UUID()
+        XCTAssertEqual(RouteSharing.reportID(for: trip), RouteSharing.reportID(for: trip))
+        XCTAssertNotEqual(RouteSharing.reportID(for: trip), RouteSharing.reportID(for: UUID()))
+    }
+
+    func testReportIDIsUUIDVersion5WithRFC4122Variant() throws {
+        let id = try XCTUnwrap(UUID(uuidString: RouteSharing.reportID(for: UUID())))
+        XCTAssertEqual(id.uuid.6 >> 4, 5)
+        XCTAssertEqual(id.uuid.8 & 0xC0, 0x80)
+    }
+
     private func decode(_ json: String) throws -> RouteReportState {
         try JSONDecoder().decode(RouteReportState.self, from: Data(json.utf8))
     }
