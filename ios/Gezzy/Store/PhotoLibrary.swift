@@ -25,6 +25,12 @@ final class PhotoLibrary {
         status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     }
 
+    /// İzin başka bir yoldan (ör. yalnızca ekleme izni ya da Ayarlar) değişmiş olabilir; önbellekteki durumu tazeler.
+    func refreshStatus() {
+        let current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        if current != status { status = current }
+    }
+
     /// Sınırlı erişimde sistem seçicisini açar; kapanınca `revision` artar.
     func presentLimitedPicker() async {
         guard isLimited, let presenter = Self.topViewController() else { return }
@@ -89,6 +95,7 @@ final class PhotoLibrary {
 
     /// Seyahat günlerindeki kendi fotolarımın özet → arşiv kimliği eşlemesi (yalnızca bu cihazda kullanılır).
     func localIDsBySourceKey(for trip: Trip) async -> [String: String] {
+        refreshStatus()
         let candidates = await albumCandidates(for: trip)
         return Dictionary(candidates.map { (SharedAlbum.sourceKey(for: $0.id), $0.id) }, uniquingKeysWith: { a, _ in a })
     }
