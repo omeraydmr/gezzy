@@ -34,7 +34,9 @@ final class AlbumMirrorPrefs {
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {
-            print("AlbumMirrorPrefs: \(key) okunamadı (\(error))")
+            // Sonraki kayıt üzerine yazmadan önce ham veriyi yedekle.
+            print("AlbumMirrorPrefs: \(key) okunamadı (\(error)); \(key).corrupt altına yedeklendi")
+            UserDefaults.standard.set(data, forKey: key + ".corrupt")
             return nil
         }
     }
@@ -48,7 +50,11 @@ final class AlbumMirrorPrefs {
 
     func setEnabled(_ on: Bool, trip: UUID) { mutate(trip) { $0.enabled = on } }
     func setAlbumID(_ id: String?, trip: UUID) { mutate(trip) { $0.albumID = id } }
-    func markMirrored(_ ids: [UUID], trip: UUID) { mutate(trip) { $0.mirrored.append(contentsOf: ids) } }
+    /// Yalnızca var olan kayda yazar; silinmiş bir seyahatin kaydı yeniden oluşmaz.
+    func markMirrored(_ ids: [UUID], trip: UUID) {
+        guard !ids.isEmpty, entries[trip] != nil else { return }
+        mutate(trip) { $0.mirrored.append(contentsOf: ids) }
+    }
 
     /// Yeni gezi albümü: aynalama kaydı sıfırlanır, oluşturulan varlıklar korunur (yeniden kullanılırlar).
     func resetMirror(trip: UUID, albumID: String) {

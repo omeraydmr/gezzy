@@ -14,6 +14,9 @@ final class PhotosExporter {
     }
 
     private var mirroring: Set<UUID> = []
+    /// Son yazma işi. Yazmalar sırayla çalışır ki oluşturulan varlık kayıtları her yazmada güncel okunsun
+    /// (ör. çift dokunuş ya da ayna sürerken "Tümünü kaydet" iki kopya yaratmasın).
+    private var tail: Task<Void, Never>?
 
     /// PhotoKit değişiklik bloğundan yer tutucuyu dışarı taşımak için.
     private final class Box<T>: @unchecked Sendable { var value: T? }
@@ -51,7 +54,7 @@ final class PhotosExporter {
     func save(_ photos: [AlbumPhoto], trip: Trip, store: TripStore) async throws -> Int {
         let canRead = try await ensureAddAccess()
         let map = canRead ? await PhotoLibrary.shared.localIDsBySourceKey(for: trip) : [:]
-        return try await write(photos, trip: trip.id, me: store.me.id, map: map, canRead: canRead, into: nil).count
+        return try await write(photos, trip: trip.id, store: store, map: map, canRead: canRead, into: nil).count
     }
 
     func add(_ photos: [AlbumPhoto], to album: PHAssetCollection, trip: Trip, store: TripStore) async throws -> Int {
@@ -62,13 +65,26 @@ final class PhotosExporter {
     private func transfer(_ photos: [AlbumPhoto], to album: PHAssetCollection, trip: Trip, store: TripStore) async throws -> [UUID] {
         try await ensureAlbumAccess()
         let map = await PhotoLibrary.shared.localIDsBySourceKey(for: trip)
-        return try await write(photos, trip: trip.id, me: store.me.id, map: map, canRead: true, into: album)
+        return try await write(photos, trip: trip.id, store: store, map: map, canRead: true, into: album)
+    }
+
+    /// Yazmaları sıraya koyar: her biri öncekinin bitmesini bekler.
+    private func write(_ photos: [AlbumPhoto], trip: UUID, store: TripStore, map: [String: String], canRead: Bool,
+                       into album: PHAssetCollection?) async throws -> [UUID] {
+        let previous = tail
+        let job = Task { () async throws -> [UUID] in
+            await previous?.value
+            return try await self.performWrite(photos, trip: trip, store: store, map: map, canRead: canRead, into: album)
+        }
+        tail = Task { _ = try? await job.value }
+        return try await job.value
     }
 
     /// Kaynağı belirler (arşivdeki kendi fotom → Gezzy'nin daha önce oluşturduğu varlık → dosya), dosyadan
-    /// oluşturulanların kimliğini kaydeder. Aktarılan fotoların kimliklerini döner.
-    private func write(_ photos: [AlbumPhoto], trip: UUID, me: UUID, map: [String: String], canRead: Bool,
-                       into album: PHAssetCollection?) async throws -> [UUID] {
+    /// oluşturulanların kimliğini kaydeder. Aktarılan fotoların kimliklerini döner. Yalnızca `write` sırasıyla çağrılır.
+    private func performWrite(_ photos: [AlbumPhoto], trip: UUID, store: TripStore, map: [String: String], canRead: Bool,
+                              into album: PHAssetCollection?) async throws -> [UUID] {
+        let me = store.me.id
         let prefs = AlbumMirrorPrefs.shared
         let made = prefs.createdAssets(trip)
         let exists: (String) -> Bool
@@ -121,7 +137,8 @@ final class PhotosExporter {
                 change.addAssets(placeholders as NSArray)
             }
         }
-        prefs.recordCreated(createdBox.value ?? [:], trip: trip)
+        // Seyahat bu sırada silindiyse kaydı yeniden oluşturma.
+        if store.trip(trip) != nil { prefs.recordCreated(createdBox.value ?? [:], trip: trip) }
         return done + fileItems.map(\.id)
     }
 
@@ -141,6 +158,21 @@ final class PhotosExporter {
         }
         guard let id = box.value else { throw Failure.albumUnavailable }
         return id
+    }
+
+    /// Tam bu ada sahip, fotoğraf eklenebilen kullanıcı albümü.
+    private func existingAlbum(titled title: String) -> PHAssetCollection? {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "title == %@", title)
+        var match: PHAssetCollection?
+        PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: options)
+            .enumerateObjects { collection, _, stop in
+                if collection.localizedTitle == title, collection.canPerform(.addContent) {
+                    match = collection
+                    stop.pointee = true
+                }
+            }
+        return match
     }
 
     private func fetchAlbum(_ id: String) -> PHAssetCollection? {
@@ -177,7 +209,14 @@ final class PhotosExporter {
             if album == nil {
                 // Yeni albüm: aynalama kaydı sıfırlanır; kimlik getirmeden önce kaydedilir ki tekrar oluşturulmasın.
                 // Gezzy'nin oluşturduğu varlıklar korunur, yeni albüme kopyasız eklenir.
-                let id = try await createAlbumID(named: AlbumMirror.albumTitle(tripName: trip.name))
+                // Aynı adlı albüm zaten varsa (yeniden kurulum, tercih kaybı) onu benimse.
+                let title = AlbumMirror.albumTitle(tripName: trip.name)
+                let id: String
+                if let existing = existingAlbum(titled: title) {
+                    id = existing.localIdentifier
+                } else {
+                    id = try await createAlbumID(named: title)
+                }
                 prefs.resetMirror(trip: tripID, albumID: id)
                 album = fetchAlbum(id)
             }
@@ -185,6 +224,11 @@ final class PhotosExporter {
             let pending = AlbumMirror.pending(visible: SharedAlbum.visiblePhotos(in: trip), mirrored: prefs.mirrored(tripID),
                                               hasFile: { CoverImageStore.album.fileURL(named: $0) != nil })
             for chunk in stride(from: 0, to: pending.count, by: 24).map({ Array(pending[$0..<min($0 + 24, pending.count)]) }) {
+                // Anahtar kapatıldıysa ya da seyahat silindiyse dur; arada aynalananları tekrar ekleme.
+                guard prefs.isEnabled(tripID), store.trip(tripID) != nil else { break }
+                let mirrored = prefs.mirrored(tripID)
+                let chunk = chunk.filter { !mirrored.contains($0.id) }
+                guard !chunk.isEmpty else { continue }
                 let added = try await transfer(chunk, to: album, trip: trip, store: store)
                 prefs.markMirrored(added, trip: tripID)
             }
