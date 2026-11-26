@@ -22,6 +22,7 @@ struct ProfileView: View {
                     meCard
                     countriesCard(visited)
                     premiumCard
+                    uploadCard
                     privacyCard
                     Button {
                         store.restartOnboarding()
@@ -99,6 +100,26 @@ struct ProfileView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .tray()
+    }
+
+    /// Ortak albüm yüklemeleri: ağ ve kalite.
+    private var uploadCard: some View {
+        @Bindable var settings = UploadSettings.shared
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Ortak albüm yüklemeleri").font(.tCaption).foregroundStyle(Color.ink2)
+            Picker("Ağ", selection: $settings.network) {
+                ForEach(UploadNetwork.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Picker("Kalite", selection: $settings.quality) {
+                ForEach(UploadQuality.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text("Optimize: 2048 px JPEG, hızlı ve az yer kaplar. Orijinal: tam çözünürlük; iCloud alanını hızlı doldurur ve hücreselde çok veri harcar. Seçim yalnızca henüz yüklenmemiş fotoğrafları etkiler.")
+                .font(.caption).foregroundStyle(Color.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         .tray()
     }
 

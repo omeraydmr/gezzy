@@ -11199,6 +11199,116 @@
           }
         }
       }
+    },
+    "Ortak albüm yüklemeleri" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared album uploads"
+          }
+        }
+      }
+    },
+    "Ağ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network"
+          }
+        }
+      }
+    },
+    "Kalite" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quality"
+          }
+        }
+      }
+    },
+    "Optimize: 2048 px JPEG, hızlı ve az yer kaplar. Orijinal: tam çözünürlük; iCloud alanını hızlı doldurur ve hücreselde çok veri harcar. Seçim yalnızca henüz yüklenmemiş fotoğrafları etkiler." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optimized: 2048 px JPEG, fast and compact. Original: full resolution; fills iCloud storage quickly and uses a lot of data on cellular. The choice only affects photos not yet uploaded."
+          }
+        }
+      }
+    },
+    "Varsayılan (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default (%@)"
+          }
+        }
+      }
+    },
+    "Bu gezide yükleme" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads for this trip"
+          }
+        }
+      }
+    },
+    "Yalnızca Wi-Fi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi only"
+          }
+        }
+      }
+    },
+    "Wi-Fi ve hücresel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi and cellular"
+          }
+        }
+      }
+    },
+    "Optimize" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optimized"
+          }
+        }
+      }
+    },
+    "Orijinal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "Ekran görüntüleri hariç; fotoğrafların özgün halleriyle iCloud'a yüklenir. İstediğin fotoğrafı sonra çıkarabilirsin." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots are skipped; photos are uploaded to iCloud at original quality. You can remove any photo later."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

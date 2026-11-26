@@ -52,6 +52,14 @@ struct SharedAlbumCard: View {
                                 export(SharedAlbum.visiblePhotos(in: trip))
                             }
                             .disabled(isExporting)
+                            Picker(selection: Binding(
+                                get: { UploadSettings.shared.override(for: trip.id) },
+                                set: { UploadSettings.shared.setOverride($0, for: trip.id) })) {
+                                Text("Varsayılan (\(UploadSettings.shared.network.title))").tag(UploadNetwork?.none)
+                                ForEach(UploadNetwork.allCases, id: \.self) { Text($0.title).tag(UploadNetwork?.some($0)) }
+                            } label: {
+                                Label("Bu gezide yükleme", systemImage: "antenna.radiowaves.left.and.right")
+                            }
                             Divider()
                         }
                         Button("Paylaşımı kapat", systemImage: "eye.slash", role: .destructive) { confirmWithdraw = true }
@@ -79,7 +87,9 @@ struct SharedAlbumCard: View {
                 }
                 .buttonStyle(PillButtonStyle(tint: tintText, soft: .soft(palette)))
                 .disabled(!store.canEdit(trip))
-                Text("Ekran görüntüleri hariç; 2048 px'e küçültülmüş kopya iCloud'a yüklenir. İstediğin fotoğrafı sonra çıkarabilirsin.")
+                Text(UploadSettings.shared.quality == .original
+                     ? String(localized: "Ekran görüntüleri hariç; fotoğrafların özgün halleriyle iCloud'a yüklenir. İstediğin fotoğrafı sonra çıkarabilirsin.")
+                     : String(localized: "Ekran görüntüleri hariç; 2048 px'e küçültülmüş kopya iCloud'a yüklenir. İstediğin fotoğrafı sonra çıkarabilirsin."))
                     .font(.caption).foregroundStyle(Color.ink3)
             } else if !SharedAlbum.isActive(trip) {
                 Label("Onayın alındı. Ekipten biri de onay verince albüm açılacak.", systemImage: "hourglass")
