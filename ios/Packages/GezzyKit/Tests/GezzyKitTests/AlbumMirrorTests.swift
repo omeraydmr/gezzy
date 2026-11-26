@@ -31,4 +31,52 @@ final class AlbumMirrorTests: XCTestCase {
     func testAlbumTitle() {
         XCTAssertEqual(AlbumMirror.albumTitle(tripName: "Kopenhag"), "Gezzy · Kopenhag")
     }
+
+    // MARK: Gezzy'nin oluşturduğu varlıklar (kopya önleme)
+
+    func testRecordedCreatedAssetIsReusedForOthersPhoto() {
+        let p = photo(other, "k")
+        XCTAssertEqual(AlbumMirror.source(for: p, me: me, localIDBySourceKey: [:], createdByPhotoID: [p.id: "MADE/1"],
+                                          assetExists: { _ in true }),
+                       .existingAsset(localIdentifier: "MADE/1"))
+    }
+
+    func testRecordedCreatedAssetIsReusedForOwnPhotoMissingFromLibrary() {
+        let p = photo(me, "k")
+        XCTAssertEqual(AlbumMirror.source(for: p, me: me, localIDBySourceKey: [:], createdByPhotoID: [p.id: "MADE/1"],
+                                          assetExists: { _ in true }),
+                       .existingAsset(localIdentifier: "MADE/1"))
+    }
+
+    func testOwnLibraryAssetWinsOverRecordedCopy() {
+        let p = photo(me, "k")
+        XCTAssertEqual(AlbumMirror.source(for: p, me: me, localIDBySourceKey: ["k": "LOCAL/1"],
+                                          createdByPhotoID: [p.id: "MADE/1"], assetExists: { _ in true }),
+                       .existingAsset(localIdentifier: "LOCAL/1"))
+    }
+
+    func testRecordedAssetThatNoLongerFetchesFallsBackToFile() {
+        let p = photo(other, "k")
+        XCTAssertEqual(AlbumMirror.source(for: p, me: me, localIDBySourceKey: [:], createdByPhotoID: [p.id: "MADE/1"],
+                                          assetExists: { _ in false }),
+                       .file(name: "k.jpg"))
+    }
+
+    func testMissingOwnLibraryAssetFallsBackToRecordedCopyThenFile() {
+        let p = photo(me, "k")
+        XCTAssertEqual(AlbumMirror.source(for: p, me: me, localIDBySourceKey: ["k": "LOCAL/1"],
+                                          createdByPhotoID: [p.id: "MADE/1"], assetExists: { $0 == "MADE/1" }),
+                       .existingAsset(localIdentifier: "MADE/1"))
+        XCTAssertEqual(AlbumMirror.source(for: p, me: me, localIDBySourceKey: ["k": "LOCAL/1"],
+                                          createdByPhotoID: [:], assetExists: { _ in false }),
+                       .file(name: "k.jpg"))
+    }
+
+    func testCandidateIdentifiersListsLibraryAndRecordedIDs() {
+        let mine = photo(me, "a"), theirs = photo(other, "b"), plain = photo(other, "c")
+        let ids = AlbumMirror.candidateIdentifiers(for: [mine, theirs, plain], me: me,
+                                                   localIDBySourceKey: ["a": "LOCAL/a", "b": "LOCAL/b"],
+                                                   createdByPhotoID: [theirs.id: "MADE/b", mine.id: "MADE/a"])
+        XCTAssertEqual(Set(ids), ["LOCAL/a", "MADE/a", "MADE/b"])
+    }
 }
