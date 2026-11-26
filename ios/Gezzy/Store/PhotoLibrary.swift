@@ -87,6 +87,12 @@ final class PhotoLibrary {
         }.value
     }
 
+    /// Seyahat günlerindeki kendi fotolarımın özet → arşiv kimliği eşlemesi (yalnızca bu cihazda kullanılır).
+    func localIDsBySourceKey(for trip: Trip) async -> [String: String] {
+        let candidates = await albumCandidates(for: trip)
+        return Dictionary(candidates.map { (SharedAlbum.sourceKey(for: $0.id), $0.id) }, uniquingKeysWith: { a, _ in a })
+    }
+
     /// Ortak albüme yüklenecek JPEG: uzun kenarı en fazla `maxPixelSize`, konum ve diğer meta veriler olmadan.
     func albumJPEG(for id: String, maxPixelSize: CGFloat = 2048) async -> Data? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }

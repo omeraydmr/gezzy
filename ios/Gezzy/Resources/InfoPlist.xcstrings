@@ -80,13 +80,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To save your share card to Photos."
+            "value" : "To save your share card and shared album photos to Photos."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Paylaşım kartını Fotoğraflar'a kaydetmek için."
+            "value" : "Paylaşım kartını ve ortak albüm fotoğraflarını Fotoğraflar'a kaydetmek için."
           }
         }
       }
@@ -98,13 +98,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reads your photo library to group photos from your trip dates into moments and show them on the map; photos never leave the device."
+            "value" : "Uses your photo library to group photos from your trip dates into moments, show them on the map, and add the shared album to an album in Photos."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Seyahat tarihlerindeki fotoğraflarını anlara ayırıp haritada göstermek için fotoğraf arşivini okur; fotoğraflar cihazdan çıkmaz."
+            "value" : "Seyahat tarihlerindeki fotoğraflarını anlara ayırıp haritada göstermek ve ortak albümü Fotoğraflar'da bir albüme eklemek için fotoğraf arşivini kullanır."
           }
         }
       }

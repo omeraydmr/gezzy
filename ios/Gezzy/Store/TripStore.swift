@@ -185,6 +185,7 @@ final class TripStore {
     /// Cihazda tutulan fotoğraf tercihleri ve kart ayarları (fotoğraf kimlikleri) seyahatle birlikte silinir.
     private func removeLocalMemories(_ id: Trip.ID) {
         MemoryPrefs.shared.remove(trip: id)
+        AlbumMirrorPrefs.shared.remove(trip: id)
         ShareStudioStore.shared.remove(trip: id)
     }
 
