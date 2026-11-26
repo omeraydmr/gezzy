@@ -4,7 +4,7 @@ import GezzyKit
 /// Öne çıkanlar şeridi: her günden bir fotoğraf; başlıktan kolaj kartı oluşturulur.
 struct HighlightsStrip: View {
     let trip: Trip
-    let highlights: [MemoryHighlights.Highlight]
+    let highlights: [MemoryHighlights.DayHighlight]
     let onOpen: (PhotoViewerContext) -> Void
     let onCreateCard: (ShareCardConfig.Template, [String]) -> Void
     @Environment(\.tripText) private var tripText
@@ -15,7 +15,7 @@ struct HighlightsStrip: View {
                 Text("Öne çıkanlar").font(.tBodyStrong).foregroundStyle(Color.ink)
                 Spacer()
                 Button {
-                    onCreateCard(.collage, Array(highlights.map(\.photoID).prefix(9)))
+                    onCreateCard(.collage, Array(highlights.flatMap(\.photoIDs).prefix(9)))
                 } label: {
                     Text("Kart oluştur").font(.system(.subheadline, weight: .semibold)).foregroundStyle(tripText)
                 }
@@ -24,9 +24,7 @@ struct HighlightsStrip: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {
-                    ForEach(Array(highlights.enumerated()), id: \.element) { index, highlight in
-                        tile(highlight, index: index)
-                    }
+                    ForEach(highlights, id: \.day) { tile($0) }
                 }
                 .padding(.horizontal, 2)
                 .padding(.bottom, 12)
@@ -36,13 +34,12 @@ struct HighlightsStrip: View {
         }
     }
 
-    private func tile(_ highlight: MemoryHighlights.Highlight, index: Int) -> some View {
+    private func tile(_ highlight: MemoryHighlights.DayHighlight) -> some View {
         Button {
-            // Görüntüleyici tüm öne çıkanlarla açılır.
-            onOpen(PhotoViewerContext(items: highlights.map { .library($0.photoID) }, index: index))
+            onOpen(PhotoViewerContext(items: highlight.photoIDs.map { .library($0) }, index: 0))
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                PhotoTile(id: highlight.photoID, width: 150, height: 190)
+                DayMosaic(ids: highlight.photoIDs, width: 150, height: 190)
                 Text(label(highlight))
                     .font(.tCaption)
                     .foregroundStyle(Color.ink2)
@@ -52,12 +49,50 @@ struct HighlightsStrip: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label(highlight)))
+        .accessibilityValue(Text("\(highlight.photoIDs.count) fotoğraf"))
     }
 
-    private func label(_ highlight: MemoryHighlights.Highlight) -> String {
+    private func label(_ highlight: MemoryHighlights.DayHighlight) -> String {
         let number = (trip.days().firstIndex { Calendar.current.isDate($0, inSameDayAs: highlight.day) } ?? 0) + 1
         if let stop = highlight.stopName { return String(localized: "\(number). gün · \(stop)") }
         return String(localized: "\(number). gün")
+    }
+}
+
+/// 1 foto: tek karo; 2: yan yana; 3: büyük + iki küçük; 4: 2×2.
+private struct DayMosaic: View {
+    let ids: [String]
+    let width: CGFloat
+    let height: CGFloat
+    private let gap: CGFloat = 3
+
+    var body: some View {
+        Group {
+            switch ids.count {
+            case 1:
+                PhotoTile(id: ids[0], width: width, height: height)
+            case 2:
+                HStack(spacing: gap) {
+                    ForEach(ids, id: \.self) { PhotoTile(id: $0, width: (width - gap) / 2, height: height, corner: 0) }
+                }
+            case 3:
+                HStack(spacing: gap) {
+                    PhotoTile(id: ids[0], width: width * 0.6, height: height, corner: 0)
+                    VStack(spacing: gap) {
+                        PhotoTile(id: ids[1], width: width * 0.4 - gap, height: (height - gap) / 2, corner: 0)
+                        PhotoTile(id: ids[2], width: width * 0.4 - gap, height: (height - gap) / 2, corner: 0)
+                    }
+                }
+            default:
+                let w = (width - gap) / 2, h = (height - gap) / 2
+                VStack(spacing: gap) {
+                    HStack(spacing: gap) { PhotoTile(id: ids[0], width: w, height: h, corner: 0); PhotoTile(id: ids[1], width: w, height: h, corner: 0) }
+                    HStack(spacing: gap) { PhotoTile(id: ids[2], width: w, height: h, corner: 0); PhotoTile(id: ids[3], width: w, height: h, corner: 0) }
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: Radius.thumb, style: .continuous))
     }
 }
 
@@ -66,19 +101,23 @@ private struct PhotoTile: View {
     let id: String
     let width: CGFloat
     let height: CGFloat
+    var corner: CGFloat = Radius.thumb
     @State private var image: UIImage?
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Color.track
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let base = Color.track
             .overlay {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 }
             }
             .frame(width: width, height: height)
-            .clipShape(RoundedRectangle(cornerRadius: Radius.thumb, style: .continuous))
-            .cardBackground(Color.tray, in: RoundedRectangle(cornerRadius: Radius.thumb, style: .continuous))
+            .clipShape(shape)
+        return Group {
+            if corner == 0 { base } else { base.cardBackground(Color.tray, in: shape) }
+        }
             .task(id: id) {
                 image = await PhotoLibrary.shared.thumbnail(for: id, side: max(width, height) * displayScale)
             }

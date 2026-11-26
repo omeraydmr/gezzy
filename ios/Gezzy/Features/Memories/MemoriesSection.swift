@@ -29,7 +29,9 @@ struct MemoriesSection: View {
 
     private struct Derived {
         var visible: [PhotoClusterer.Moment]
-        var highlights: [MemoryHighlights.Highlight]
+        var days: [MemoryHighlights.DayHighlight]
+        var places: [PlaceMemories.Place]
+        var discoveries: [PlaceMemories.Place]
         var hiddenCount: Int
     }
 
@@ -64,6 +66,8 @@ struct MemoriesSection: View {
         .onChange(of: moments, initial: true) { rederive() }
         .onChange(of: hidden) { rederive() }
         .onChange(of: favorites) { rederive() }
+        .onChange(of: trip.albumPhotos?.count) { rederive() }
+        .onChange(of: trip.stops) { rederive() }
         // Albüm açıldıysa (ör. ekipten biri onay verdi) eksik fotoğrafları yükle; kullanılmayanları temizle.
         .task(id: "\(trip.id)-\(SharedAlbum.canView(store.me.id, in: trip))-\(library.status.rawValue)") {
             AlbumSync.shared.pruneOrphans(store: store)
@@ -108,8 +112,17 @@ struct MemoriesSection: View {
 
     @ViewBuilder
     private func content(_ derived: Derived) -> some View {
-        if !derived.highlights.isEmpty {
-            HighlightsStrip(trip: trip, highlights: derived.highlights, onOpen: { viewer = $0 }, onCreateCard: openStudio)
+        if !derived.days.isEmpty {
+            HighlightsStrip(trip: trip, highlights: derived.days, onOpen: { viewer = $0 }, onCreateCard: openStudio)
+        }
+        if !derived.places.isEmpty {
+            PlacesStrip(title: "Yerler", places: derived.places, fallbackName: { _ in "" }, onOpen: { viewer = $0 })
+        }
+        if !derived.discoveries.isEmpty {
+            PlacesStrip(title: "Keşfettiklerin", places: derived.discoveries, fallbackName: discoveryName, onOpen: { viewer = $0 })
+                .task(id: derived.discoveries.map(\.id)) {
+                    await PlaceNamer.shared.resolve(derived.discoveries.map(\.center))
+                }
         }
         MemoryJournal(trip: trip, moments: derived.visible, onOpen: { viewer = $0 },
                       hiddenCount: derived.hiddenCount) {
@@ -131,13 +144,22 @@ struct MemoriesSection: View {
         .buttonStyle(.plain)
     }
 
+    private func discoveryName(_ place: PlaceMemories.Place) -> String {
+        if let name = PlaceNamer.shared.name(for: place.center) { return name }
+        let number = (trip.days().firstIndex { Calendar.current.isDate($0, inSameDayAs: place.days.first ?? trip.startDate) } ?? 0) + 1
+        return String(localized: "Keşif · \(number). gün")
+    }
+
     private func rederive() {
         guard let moments, !moments.isEmpty else { derived = nil; return }
         let hidden = prefs.hidden(trip.id)
         let allIDs = Set(moments.flatMap(\.photoIDs))
+        let album = SharedAlbum.canView(store.me.id, in: trip) ? SharedAlbum.visiblePhotos(in: trip) : []
         derived = Derived(
             visible: Self.visible(moments, hidden: hidden),
-            highlights: MemoryHighlights.pick(moments: moments, favorites: prefs.favorites(trip.id), hidden: hidden),
+            days: MemoryHighlights.days(moments: moments, favorites: prefs.favorites(trip.id), hidden: hidden),
+            places: PlaceMemories.places(moments: moments, stops: trip.stops, album: album, hidden: hidden),
+            discoveries: PlaceMemories.discoveries(moments: moments, hidden: hidden),
             hiddenCount: hidden.intersection(allIDs).count)
     }
 
