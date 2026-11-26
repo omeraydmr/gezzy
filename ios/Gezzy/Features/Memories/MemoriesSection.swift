@@ -83,7 +83,7 @@ struct MemoriesSection: View {
                 .environment(store)
         }
         .fullScreenCover(item: $studioRequest) { request in
-            ShareStudioView(trip: trip, request: request, moments: derived?.labeled)
+            ShareStudioView(trip: trip, request: request, moments: derived?.labeled ?? moments)
                 .environment(store)
                 .environment(\.tripPalette, palette)
                 .environment(\.tripTint, tint)
