@@ -24,8 +24,12 @@ final class AlbumUploader {
     @ObservationIgnored private var hasNetwork = false
     @ObservationIgnored private var started = false
     @ObservationIgnored private var kickTask: Task<Void, Never>?
-    /// Art arda başarısız işlemlerde bekleme süresi büyür (sıkı yeniden deneme döngüsü olmasın).
+    /// Art arda başarısız işlemlerde bekleme süresi büyür; `kick()` bu tarihten önce çalıştırmaz.
     @ObservationIgnored private var failures = 0
+    @ObservationIgnored private var nextAllowedRun: Date?
+    /// Kalıcı hatayla (ör. yetki yok) reddedilen dosyalar: bu oturumda, seyahatteki yetkimiz değişene kadar
+    /// yeniden denenmez. Seyahat → (hata anındaki yetki, kayıt adları).
+    @ObservationIgnored private var rejected: [UUID: (access: ShareAccess?, names: Set<String>)] = [:]
     private static let chunk = 12
     private static let log = Logger(subsystem: "com.omeraydemir.gezzy", category: "AlbumUploader")
 
@@ -43,6 +47,8 @@ final class AlbumUploader {
             let unmetered = satisfied && !path.isExpensive
             Task { @MainActor in
                 guard let self else { return }
+                // Bağlantı geldi ya da Wi-Fi'a geçildi: ağ kaynaklı geri çekilme sıfırlanır.
+                if (satisfied && !self.hasNetwork) || (unmetered && !self.onWiFi) { self.nextAllowedRun = nil }
                 self.hasNetwork = satisfied
                 self.onWiFi = unmetered
                 self.kick()
@@ -53,27 +59,35 @@ final class AlbumUploader {
         kick()
     }
 
-    /// Kısa bir beklemeyle (art arda çağrılar birleşsin) bekleyenleri değerlendirir.
+    /// Kısa bir beklemeyle (art arda çağrılar birleşsin) bekleyenleri değerlendirir; geri çekilme sürerken
+    /// o süre dolana kadar bekler.
     func kick() {
-        schedule(after: .milliseconds(400))
-    }
-
-    private func schedule(after delay: Duration) {
+        var delay: Duration = .milliseconds(400)
+        if let next = nextAllowedRun {
+            let remaining = next.timeIntervalSinceNow
+            if remaining > 0.4 { delay = .milliseconds(Int(remaining * 1000)) }
+        }
         kickTask?.cancel()
         kickTask = Task {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
-            run()
+            run(startUploads: true)
         }
     }
 
-    private func run() {
+    /// Bekleyenleri ve engeli hesaplar; `startUploads` ise başlatılabilenleri yükler.
+    private func run(startUploads: Bool) {
         guard let store, started else { return }
         var waiting: [UUID: Int] = [:]
         var anyBlocked: Blocker?
         for trip in store.trips where SharedAlbum.canView(store.me.id, in: trip) {
+            // iCloud hazır değilse, paylaşılan bölge bilinmiyorsa ya da yalnızca görüntüleme yetkimiz varsa
+            // yüklenmez (yanlış veritabanına/bölgeye gitmesin, reddedilecek dosya tekrar tekrar gönderilmesin).
+            guard cloud.canUploadAlbum(to: trip.id) else { continue }
+            if let entry = rejected[trip.id], entry.access != cloud.myAccess[trip.id] { rejected[trip.id] = nil }
+            let skipped = rejected[trip.id]?.names ?? []
             let pending = AlbumUploadQueue.pending(trip.albumPhotos ?? [], me: store.me.id,
-                                                   uploaded: cloud.uploadedRecordNames, inFlight: inFlight)
+                                                   uploaded: cloud.uploadedRecordNames, inFlight: inFlight.union(skipped))
                 .filter { CoverImageStore.album.fileURL(named: $0.fileName) != nil }
             guard !pending.isEmpty else { continue }
             let network = UploadSettings.shared.network(for: trip.id)
@@ -83,6 +97,7 @@ final class AlbumUploader {
                 anyBlocked = blocker == .quotaExceeded ? .quotaExceeded : (hasNetwork ? .waitingForWiFi : .offline)
                 continue
             }
+            guard startUploads else { continue }
             for start in stride(from: 0, to: pending.count, by: Self.chunk) {
                 upload(Array(pending[start..<min(start + Self.chunk, pending.count)]), tripID: trip.id, network: network)
             }
@@ -110,17 +125,14 @@ final class AlbumUploader {
         Task {
             // Önceki oturumun işlemi uygulama kapalıyken bitmiş olabilir (geri çağırma kaybolur): sunucuda zaten
             // olanlar yalnızca üst veriyle yoklanır, büyük dosya yeniden gönderilmez.
-            var remaining = records
-            if let existing = try? await database.records(for: records.map(\.recordID), desiredKeys: ["kind"]) {
-                let found = Set(existing.compactMap { id, result in (try? result.get()) != nil ? id : nil })
-                for id in found {
-                    inFlight.remove(id.recordName)
-                    if let fileName = AlbumUploadQueue.fileName(fromRecordName: id.recordName) {
-                        cloud.markAlbumUploaded(fileName, tripID: tripID)
-                    }
+            let found = await Self.existingIDs(records.map(\.recordID), in: database, allowsCellular: network.allowsCellular)
+            for id in found {
+                inFlight.remove(id.recordName)
+                if let fileName = AlbumUploadQueue.fileName(fromRecordName: id.recordName) {
+                    cloud.markAlbumUploaded(fileName, tripID: tripID)
                 }
-                remaining = records.filter { !found.contains($0.recordID) }
             }
+            let remaining = records.filter { !found.contains($0.recordID) }
             guard !remaining.isEmpty else { return }
             let operation = CKModifyRecordsOperation(recordsToSave: remaining, recordIDsToDelete: nil)
             operation.savePolicy = .changedKeys
@@ -130,14 +142,36 @@ final class AlbumUploader {
             configuration.isLongLived = true
             configuration.qualityOfService = .utility
             operation.configuration = configuration
-            attachCallbacks(operation)
+            attachCallbacks(operation, tripID: tripID)
+            database.add(operation)
+        }
+    }
+
+    /// Sunucuda zaten bulunan kayıtlar (yalnızca üst veri; yüklemeyle aynı hücresel izniyle).
+    /// Yoklama başarısızsa boş döner, yükleme yine denenir.
+    private nonisolated static func existingIDs(_ ids: [CKRecord.ID], in database: CKDatabase,
+                                                allowsCellular: Bool) async -> Set<CKRecord.ID> {
+        await withCheckedContinuation { continuation in
+            let operation = CKFetchRecordsOperation(recordIDs: ids)
+            operation.desiredKeys = ["kind"]
+            let configuration = CKOperation.Configuration()
+            configuration.allowsCellularAccess = allowsCellular
+            configuration.qualityOfService = .utility
+            operation.configuration = configuration
+            let found = OSAllocatedUnfairLock(initialState: Set<CKRecord.ID>())
+            operation.perRecordResultBlock = { id, result in
+                if case .success = result { found.withLock { _ = $0.insert(id) } }
+            }
+            operation.fetchRecordsResultBlock = { _ in
+                continuation.resume(returning: found.withLock { $0 })
+            }
             database.add(operation)
         }
     }
 
     /// Kayıt başına sonuç: başarılıysa işaretle; işlem bitince kalanlar yeniden denenir.
     /// Bloklar CloudKit kuyruğundan gelir; yalnızca Sendable değerler ana aktöre taşınır.
-    private func attachCallbacks(_ operation: CKModifyRecordsOperation) {
+    private func attachCallbacks(_ operation: CKModifyRecordsOperation, tripID: UUID?) {
         let names = (operation.recordsToSave ?? []).map(\.recordID.recordName)
         operation.perRecordSaveBlock = { recordID, result in
             let name = recordID.recordName
@@ -146,7 +180,7 @@ final class AlbumUploader {
             case let .success(record): outcome = .saved(parentName: record.parent?.recordID.recordName)
             case let .failure(error): outcome = .failed((error as? CKError)?.code)
             }
-            Task { @MainActor in AlbumUploader.shared.recordFinished(name, outcome: outcome) }
+            Task { @MainActor in AlbumUploader.shared.recordFinished(name, outcome: outcome, tripID: tripID) }
         }
         operation.modifyRecordsResultBlock = { result in
             var code: CKError.Code?
@@ -165,20 +199,31 @@ final class AlbumUploader {
         case failed(CKError.Code?)
     }
 
-    private func recordFinished(_ name: String, outcome: RecordOutcome) {
+    /// Yeniden denemekle düzelmeyecek kayıt hataları.
+    private static let permanentCodes: Set<CKError.Code> = [
+        .permissionFailure, .invalidArguments, .constraintViolation, .assetFileNotFound,
+        .badContainer, .missingEntitlement, .incompatibleVersion, .referenceViolation,
+    ]
+
+    private func recordFinished(_ name: String, outcome: RecordOutcome, tripID: UUID?) {
         inFlight.remove(name)
         guard let fileName = AlbumUploadQueue.fileName(fromRecordName: name) else { return }
         switch outcome {
         case let .saved(parentName):
-            if let tripID = parentName.flatMap(UUID.init(uuidString:)) ?? trip(containing: fileName) {
+            if let tripID = parentName.flatMap(UUID.init(uuidString:)) ?? tripID ?? trip(containing: fileName) {
                 cloud.markAlbumUploaded(fileName, tripID: tripID)
             }
         case let .failed(code):
-            if code == .serverRecordChanged, let tripID = trip(containing: fileName) {
-                // Kayıt zaten var (önceki oturumda yüklenmiş): yüklenmiş say.
-                cloud.markAlbumUploaded(fileName, tripID: tripID)
-            } else if code == .quotaExceeded {
+            // `.changedKeys` ile kayıt zaten varsa üzerine yazılır; `serverRecordChanged` gelmez.
+            if code == .quotaExceeded {
                 blocker = .quotaExceeded
+            } else if let code, Self.permanentCodes.contains(code),
+                      let tripID = tripID ?? trip(containing: fileName) {
+                let access = cloud.myAccess[tripID]
+                var entry = rejected[tripID].flatMap { $0.access == access ? $0 : nil } ?? (access: access, names: [])
+                entry.names.insert(name)
+                rejected[tripID] = entry
+                Self.log.error("Album upload rejected for \(name, privacy: .public): \(code.rawValue)")
             } else {
                 Self.log.error("Album upload failed for \(name, privacy: .public): \(String(describing: code), privacy: .public)")
             }
@@ -191,15 +236,18 @@ final class AlbumUploader {
 
     private func operationFinished(_ names: [String], failure: CKError.Code?, retryAfter: Double?) {
         names.forEach { inFlight.remove($0) }
-        guard let failure else {
+        if let failure {
+            if failure == .quotaExceeded { blocker = .quotaExceeded }
+            failures += 1
+            let backoff = min(600, 15 * pow(2, Double(min(failures - 1, 6))))
+            nextAllowedRun = Date.now.addingTimeInterval(max(retryAfter ?? 0, backoff))
+        } else {
             failures = 0
-            kick()
-            return
+            nextAllowedRun = nil
         }
-        if failure == .quotaExceeded { blocker = .quotaExceeded }
-        failures += 1
-        let backoff = min(600, 15 * pow(2, Double(min(failures - 1, 6))))
-        schedule(after: .seconds(max(retryAfter ?? 0, backoff)))
+        // Durum (ör. iCloud dolu) hemen görünsün; yeni yükleme geri çekilme süresine uyar.
+        run(startUploads: false)
+        kick()
     }
 
     /// Önceki oturumun uzun ömürlü işlemleri: geri çağırmalar yeniden bağlanır ve işlem kuyruğa geri eklenir.
@@ -213,7 +261,8 @@ final class AlbumUploader {
                   records.allSatisfy({ AlbumUploadQueue.fileName(fromRecordName: $0.recordID.recordName) != nil })
             else { continue }
             records.forEach { inFlight.insert($0.recordID.recordName) }
-            attachCallbacks(operation)
+            let tripID = records.first?.parent.flatMap { UUID(uuidString: $0.recordID.recordName) }
+            attachCallbacks(operation, tripID: tripID)
             // Veritabanı işlemle birlikte saklanır (özel ya da paylaşılan); yoksa kapsayıcı varsayılanı.
             if let database = operation.database {
                 database.add(operation)
@@ -227,6 +276,7 @@ final class AlbumUploader {
     func retryAfterQuota() {
         blocker = nil
         failures = 0
+        nextAllowedRun = nil
         kick()
     }
 }

@@ -48,6 +48,16 @@ final class CloudSync {
     /// Son uygulanan rol → izin eşlemesi; aynıysa paylaşım kaydı yeniden okunmaz.
     @ObservationIgnored private var appliedPermissions: [UUID: [String: ShareAccess]] = [:]
 
+    /// Bu oturumda en az bir çekme başarıyla bitti mi; bitmeden paylaşılan bölgeler (`sharedZones`) bilinmez.
+    @ObservationIgnored private(set) var hasPulled = false
+
+    /// Albüm dosyası bu seyahate güvenle yüklenebilir mi: iCloud hazır, bölgeler çözülmüş,
+    /// katıldığımız seyahatin paylaşılan bölgesi biliniyor ve yazma yetkimiz var.
+    func canUploadAlbum(to tripID: UUID) -> Bool {
+        guard isAvailable, hasPulled, myAccess[tripID] != .readOnly else { return false }
+        return !sharedWithMe.contains(tripID) || sharedZones[tripID] != nil
+    }
+
     var isAvailable: Bool {
         switch status {
         case .syncing, .synced, .failed: true
@@ -204,6 +214,9 @@ final class CloudSync {
                 if let trip = store.trip(tripID) { await applyPermissions(of: trip, to: ownShares[tripID]) }
             }
             status = .synced(.now)
+            hasPulled = true
+            // Bölgeler ve yetkiler artık biliniyor: bekleyen albüm yüklemeleri yeniden değerlendirilir.
+            AlbumUploader.shared.kick()
             if !needsPush.isEmpty {
                 pending.formUnion(needsPush)
                 schedulePush(after: .milliseconds(300))
