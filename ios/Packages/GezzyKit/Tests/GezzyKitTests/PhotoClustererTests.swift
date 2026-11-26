@@ -40,4 +40,16 @@ final class PhotoClustererTests: XCTestCase {
     func testEmptyInput() {
         XCTAssertTrue(PhotoClusterer.moments([]).isEmpty)
     }
+
+    func testLabelSetsStopID() {
+        let day = TestCalendar.calendar.startOfDay(for: TestCalendar.date(2026, 11, 19))
+        let stop = Stop(day: day, order: 0, name: "Nyhavn", kind: .sight,
+                        coordinate: Coordinate(latitude: 55.6798, longitude: 12.5914))
+        let moment = PhotoClusterer.Moment(photoIDs: ["a"], start: day.addingTimeInterval(36000),
+                                           end: day.addingTimeInterval(37000),
+                                           center: Coordinate(latitude: 55.6799, longitude: 12.5915), stopName: nil)
+        let labeled = PhotoClusterer.label([moment], stops: [stop], calendar: TestCalendar.calendar)
+        XCTAssertEqual(labeled.first?.stopID, stop.id)
+        XCTAssertEqual(labeled.first?.stopName, "Nyhavn")
+    }
 }
