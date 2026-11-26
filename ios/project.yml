@@ -74,6 +74,7 @@ targets:
           - iCloud.com.omeraydemir.gezzy
         com.apple.developer.icloud-services:
           - CloudKit
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
         aps-environment: development
         com.apple.developer.devicecheck.appattest-environment: production
         com.apple.security.application-groups:

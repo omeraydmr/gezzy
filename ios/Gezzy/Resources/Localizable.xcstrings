@@ -797,16 +797,6 @@
         }
       }
     },
-    "Rotan hiç paylaşılmaz" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your route is never shared"
-          }
-        }
-      }
-    },
     "Satın alma tamamlanamadı" : {
       "localizations" : {
         "en" : {
@@ -10890,6 +10880,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't accept the invitation: %@"
+          }
+        }
+      }
+    },
+    "İşaretsiz kartlar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No-watermark cards"
+          }
+        }
+      }
+    },
+    "Rotan anonim olarak Gezzy'ye gider; Profil'den kapatabilirsin." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your route is shared anonymously with Gezzy; you can turn this off in Profile."
           }
         }
       }

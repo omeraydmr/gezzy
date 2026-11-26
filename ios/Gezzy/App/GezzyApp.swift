@@ -25,9 +25,8 @@ struct GezzyApp: App {
                     NotificationScheduler.shared.documentsChanged(store.me.passport)
                     NotificationScheduler.shared.tripsChanged(store.trips)
                     LiveActivityController.refresh(trips: store.trips)
-                    await premiumLoaded
-                    // StoreKit cevabından önceki çalıştırmalar erken döner; yükleme bitince tekrar.
                     await RouteReporter.shared.run(store: store)
+                    await premiumLoaded
                 }
                 .onOpenURL { url in
                     if let link = TripLink(url: url) {
@@ -44,10 +43,8 @@ struct GezzyApp: App {
                 Task { await CloudSync.shared.refresh() }
                 LiveActivityController.refresh(trips: store.trips)
                 // Abonelik bitişi `Transaction.updates` ile gelmez; ön plana gelişte yeniden bakılır.
-                Task {
-                    await Entitlements.shared.refresh()
-                    await RouteReporter.shared.run(store: store)
-                }
+                Task { await Entitlements.shared.refresh() }
+                Task { await RouteReporter.shared.run(store: store) }
             }
         }
     }

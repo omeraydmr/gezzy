@@ -459,6 +459,11 @@ struct OnboardingView: View {
             }
 
             notificationsRow
+
+            Label("Rotan anonim olarak Gezzy'ye gider; Profil'den kapatabilirsin.", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                .font(.caption)
+                .foregroundStyle(Color.ink2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
