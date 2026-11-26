@@ -35,6 +35,9 @@ final class PhotoClustererTests: XCTestCase {
         ]
         let labeled = PhotoClusterer.label(moments, stops: stops, calendar: cal)
         XCTAssertEqual(labeled.map(\.stopName), ["Belém Kulesi", nil, nil])
+        XCTAssertEqual(labeled[0].stopID, stops[0].id)
+        XCTAssertNil(labeled[1].stopID)
+        XCTAssertNil(labeled[2].stopID)
     }
 
     func testEmptyInput() {

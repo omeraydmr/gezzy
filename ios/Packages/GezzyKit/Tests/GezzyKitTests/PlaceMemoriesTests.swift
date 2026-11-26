@@ -68,4 +68,32 @@ final class PlaceMemoriesTests: XCTestCase {
                                               hidden: ["a"], calendar: cal)
         XCTAssertTrue(found.isEmpty)
     }
+
+    func testAlbumPhotoRadiusBoundary() {
+        let stop = Stop(day: day19, order: 0, name: "Nyhavn", kind: .sight, coordinate: nyhavn)
+        func shifted(meters: Double) -> Coordinate {
+            Coordinate(latitude: nyhavn.latitude + meters / 111_195, longitude: nyhavn.longitude)
+        }
+        let inside = shifted(meters: 350), outside = shifted(meters: 450)
+        XCTAssertLessThan(Geo.distance(nyhavn, inside), 400)
+        XCTAssertGreaterThan(Geo.distance(nyhavn, outside), 400)
+        let owner = UUID()
+        let album = [
+            AlbumPhoto(ownerID: owner, fileName: "in.jpg", takenAt: day19.addingTimeInterval(40000), coordinate: inside, sourceKey: "i"),
+            AlbumPhoto(ownerID: owner, fileName: "out.jpg", takenAt: day19.addingTimeInterval(41000), coordinate: outside, sourceKey: "o"),
+        ]
+        let places = PlaceMemories.places(moments: [moment(["a"], day: day19, stop: stop)], stops: [stop],
+                                          album: album, hidden: [], calendar: cal)
+        XCTAssertEqual(places.first?.items, [.library("a"), .album("in.jpg")])
+    }
+
+    func testDiscoveriesSortedByFirstDay() {
+        let a = Coordinate(latitude: 55.70, longitude: 12.60)
+        let b = Coordinate(latitude: 55.80, longitude: 12.70)
+        let found = PlaceMemories.discoveries(moments: [
+            moment(["1", "2", "3", "4", "5"], day: day20, center: a),
+            moment(["6", "7", "8", "9", "10"], day: day19, center: b),
+        ], hidden: [], calendar: cal)
+        XCTAssertEqual(found.map(\.days.first), [day19, day20])
+    }
 }
