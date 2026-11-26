@@ -39,6 +39,8 @@ struct MemoriesSection: View {
         // Tercihler body'de okunur; favori/gizle değişince türetilenler yenilenir.
         let hidden = prefs.hidden(trip.id)
         let favorites = prefs.favorites(trip.id)
+        // Albüm görünürlüğü (onay, üyelik, dosyalar) değişince yer kartları yenilenir.
+        let albumKey = SharedAlbum.canView(store.me.id, in: trip) ? SharedAlbum.visiblePhotos(in: trip).map(\.fileName) : []
         ModuleCard(String(localized: "Anılar"), symbol: "photo.on.rectangle.angled") {
             if !library.canRead {
                 permissionPrompt
@@ -66,7 +68,7 @@ struct MemoriesSection: View {
         .onChange(of: moments, initial: true) { rederive() }
         .onChange(of: hidden) { rederive() }
         .onChange(of: favorites) { rederive() }
-        .onChange(of: trip.albumPhotos?.count) { rederive() }
+        .onChange(of: albumKey) { rederive() }
         .onChange(of: trip.stops) { rederive() }
         // Albüm açıldıysa (ör. ekipten biri onay verdi) eksik fotoğrafları yükle; kullanılmayanları temizle.
         .task(id: "\(trip.id)-\(SharedAlbum.canView(store.me.id, in: trip))-\(library.status.rawValue)") {
