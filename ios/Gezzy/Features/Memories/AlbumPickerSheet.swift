@@ -39,7 +39,8 @@ struct AlbumPickerSheet: View {
                 default:
                     PhotosAccessWarning(text: AlbumExportActions.failure(PhotosExporter.Failure.denied).text)
                 }
-                if let error {
+                // Erişim uyarısı zaten gösteriliyorsa ikinciyi gösterme.
+                if let error, !(error.needsSettings && access != .authorized) {
                     if error.needsSettings {
                         PhotosAccessWarning(text: error.text)
                     } else {

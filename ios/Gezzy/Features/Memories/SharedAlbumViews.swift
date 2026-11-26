@@ -16,6 +16,8 @@ struct SharedAlbumCard: View {
     @State private var selected: Set<UUID> = []
     @State private var pickerPhotos: [AlbumPhoto]?
     @State private var exportOutcome: AlbumExportOutcome?
+    @State private var isExporting = false
+    @State private var hideTask: Task<Void, Never>?
     private var mirror: AlbumMirrorPrefs { .shared }
     private var sync: AlbumSync { .shared }
 
@@ -49,6 +51,7 @@ struct SharedAlbumCard: View {
                             Button("Tümünü Fotoğraflar'a kaydet", systemImage: "square.and.arrow.down") {
                                 export(SharedAlbum.visiblePhotos(in: trip))
                             }
+                            .disabled(isExporting)
                             Divider()
                         }
                         Button("Paylaşımı kapat", systemImage: "eye.slash", role: .destructive) { confirmWithdraw = true }
@@ -98,10 +101,11 @@ struct SharedAlbumCard: View {
         .sheet(isPresented: Binding(get: { pickerPhotos != nil }, set: { if !$0 { pickerPhotos = nil } })) {
             AlbumPickerSheet(suggestedName: trip.name) { album in
                 guard let photos = pickerPhotos else { return }
-                Task { show(await AlbumExportActions.add(photos, to: album, trip: trip, store: store)) }
+                run { await AlbumExportActions.add(photos, to: album, trip: trip, store: store) }
             }
         }
-        .task(id: "\(trip.id)-\(SharedAlbum.visiblePhotos(in: trip).count)-\(mirror.isEnabled(trip.id))") {
+        .task(id: MirrorTaskKey(trip: trip.id, photos: SharedAlbum.visiblePhotos(in: trip).map(\.id),
+                                enabled: mirror.isEnabled(trip.id))) {
             await PhotosExporter.shared.mirror(trip.id, store: store)
         }
     }
@@ -154,9 +158,12 @@ struct SharedAlbumCard: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSelecting && selected.contains(photo.id) ? .isSelected : [])
+                    .accessibilityHint(isSelecting ? Text("Seçime ekler ya da seçimden çıkarır") : Text(verbatim: ""))
                     .contextMenu {
                         Button("Fotoğraflar'a kaydet", systemImage: "square.and.arrow.down") { export([photo]) }
+                            .disabled(isExporting)
                         Button("Albüme ekle…", systemImage: "rectangle.stack.badge.plus") { pickerPhotos = [photo] }
+                            .disabled(isExporting)
                         if photo.ownerID == me {
                             Button("Albümden çıkar", systemImage: "minus.circle", role: .destructive) {
                                 withAnimation { sync.remove(photo, from: trip.id, store: store) }
@@ -171,8 +178,8 @@ struct SharedAlbumCard: View {
             HStack(spacing: 10) {
                 Text("\(chosen.count) seçili").font(.caption.monospacedDigit()).foregroundStyle(Color.ink2)
                 Spacer()
-                Button("Kaydet") { export(chosen) }.disabled(chosen.isEmpty)
-                Button("Albüme ekle…") { pickerPhotos = chosen }.disabled(chosen.isEmpty)
+                Button("Kaydet") { export(chosen) }.disabled(chosen.isEmpty || isExporting)
+                Button("Albüme ekle…") { pickerPhotos = chosen }.disabled(chosen.isEmpty || isExporting)
             }
             .font(.system(.subheadline, weight: .semibold))
             .foregroundStyle(tintText)
@@ -194,7 +201,18 @@ struct SharedAlbumCard: View {
     }
 
     private func export(_ photos: [AlbumPhoto]) {
-        Task { show(await AlbumExportActions.save(photos, trip: trip, store: store)) }
+        run { await AlbumExportActions.save(photos, trip: trip, store: store) }
+    }
+
+    /// Bir aktarım sürerken yenisi başlamaz; düğmeler devre dışı kalır.
+    private func run(_ action: @escaping @MainActor () async -> AlbumExportOutcome) {
+        guard !isExporting else { return }
+        isExporting = true
+        Task {
+            let outcome = await action()
+            isExporting = false
+            show(outcome)
+        }
     }
 
     private func show(_ outcome: AlbumExportOutcome) {
@@ -204,10 +222,12 @@ struct SharedAlbumCard: View {
             if !outcome.needsSettings { isSelecting = false; selected = [] }
         }
         // İzin uyarısı kullanıcı kapatana dek kalır; diğerleri kısa süre sonra kaybolur.
+        hideTask?.cancel()
         guard !outcome.needsSettings else { return }
-        Task {
+        hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            withAnimation { if exportOutcome == outcome { exportOutcome = nil } }
+            guard !Task.isCancelled else { return }
+            withAnimation { exportOutcome = nil }
         }
     }
 
@@ -293,6 +313,7 @@ struct PhotoViewer: View {
     @State private var toast: String?
     /// Toast bir izin uyarısıysa: Ayarlar düğmesiyle, kendiliğinden kaybolmadan gösterilir.
     @State private var toastNeedsSettings = false
+    @State private var isExporting = false
     @State private var toastTask: Task<Void, Never>?
     @State private var pickerPhoto: AlbumPhoto?
     private var prefs: MemoryPrefs { .shared }
@@ -362,14 +383,16 @@ struct PhotoViewer: View {
             }
             .padding(.bottom, 24)
         } else if let tripID, items.indices.contains(index), case let .album(name) = items[index],
-                  let trip = store.trip(tripID), let photo = trip.albumPhotos?.first(where: { $0.fileName == name }) {
+                  let trip = store.trip(tripID), let photo = SharedAlbum.visiblePhotos(in: trip).first(where: { $0.fileName == name }) {
             VStack(spacing: 10) {
                 if let toast { toastLabel(toast) }
                 HStack(spacing: 28) {
                     barButton("square.and.arrow.down", "Fotoğraflar'a kaydet") {
-                        Task { flash(await AlbumExportActions.save([photo], trip: trip, store: store)) }
+                        run { await AlbumExportActions.save([photo], trip: trip, store: store) }
                     }
+                    .disabled(isExporting)
                     barButton("rectangle.stack.badge.plus", "Albüme ekle") { pickerPhoto = photo }
+                        .disabled(isExporting)
                 }
                 .padding(.horizontal, 24).padding(.vertical, 10)
                 .background(.black.opacity(0.45), in: Capsule())
@@ -377,7 +400,7 @@ struct PhotoViewer: View {
             .padding(.bottom, 24)
             .sheet(item: $pickerPhoto) { photo in
                 AlbumPickerSheet(suggestedName: trip.name) { album in
-                    Task { flash(await AlbumExportActions.add([photo], to: album, trip: trip, store: store)) }
+                    run { await AlbumExportActions.add([photo], to: album, trip: trip, store: store) }
                 }
             }
         }
@@ -402,6 +425,16 @@ struct PhotoViewer: View {
         .background(.black.opacity(0.5), in: Capsule())
         .padding(.horizontal, 16)
         .transition(.opacity)
+    }
+
+    private func run(_ action: @escaping @MainActor () async -> AlbumExportOutcome) {
+        guard !isExporting else { return }
+        isExporting = true
+        Task {
+            let outcome = await action()
+            isExporting = false
+            flash(outcome)
+        }
     }
 
     private func flash(_ outcome: AlbumExportOutcome) {
@@ -538,12 +571,14 @@ struct PhotosAccessWarning: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.ink2)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(text).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     Link("Ayarlar", destination: url).font(.caption.weight(.semibold))
                 }
             }
+            .accessibilityElement(children: .contain)
             Spacer(minLength: 0)
             if let onDismiss {
                 Button(action: onDismiss) { Image(systemName: "xmark").foregroundStyle(Color.ink3) }
@@ -554,4 +589,11 @@ struct PhotosAccessWarning: View {
         .font(.caption)
         .transition(.opacity)
     }
+}
+
+/// Ayna görevinin kimliği: görünür fotolar değişince (sayı aynı kalsa da) yeniden çalışır.
+private struct MirrorTaskKey: Equatable {
+    let trip: UUID
+    let photos: [UUID]
+    let enabled: Bool
 }
