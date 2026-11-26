@@ -10974,16 +10974,6 @@
         }
       }
     },
-    "Albüm bulunamadı. Sınırlı erişimde albümler listelenmeyebilir." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No albums found. With limited access, albums may not be listed."
-          }
-        }
-      }
-    },
     "Adsız albüm" : {
       "localizations" : {
         "en" : {
@@ -11010,76 +11000,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Album name"
-          }
-        }
-      }
-    },
-    "Albüm oluşturulamadı. Ayarlar'dan Fotoğraflar erişimini kontrol et." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't create the album. Check Photos access in Settings."
-          }
-        }
-      }
-    },
-    "kaydedildi" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "saved"
-          }
-        }
-      }
-    },
-    "albüme eklendi" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "added to album"
-          }
-        }
-      }
-    },
-    "Kaydedilemedi. Ayarlar'dan Fotoğraflar erişimini aç." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't save. Turn on Photos access in Settings."
-          }
-        }
-      }
-    },
-    "Albüme eklenemedi. Ayarlar'dan Fotoğraflar erişimini aç." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't add to album. Turn on Photos access in Settings."
-          }
-        }
-      }
-    },
-    "%lld fotoğraf %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld photos %2$@"
-          }
-        }
-      }
-    },
-    "%lld fotoğraf %@, %lld fotoğraf aktarılamadı" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld photos %2$@, %3$lld couldn't be transferred"
           }
         }
       }
@@ -11140,6 +11060,132 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld selected"
+          }
+        }
+      }
+    },
+    "%lld fotoğraf kaydedildi" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo saved"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos saved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld fotoğraf albüme eklendi" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo added to album"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos added to album"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld fotoğraf aktarılamadı" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo couldn't be transferred"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos couldn't be transferred"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Fotoğraflar erişimi kapalı. İzin vermek için Ayarlar'ı aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos access is off. Open Settings to allow it."
+          }
+        }
+      }
+    },
+    "Sınırlı fotoğraf erişiminde albümler kullanılamaz. Tam erişim için Ayarlar'ı aç; Kaydet yine çalışır." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Albums aren't available with limited photo access. Open Settings to allow full access; Save still works."
+          }
+        }
+      }
+    },
+    "Aktarılamadı. Lütfen tekrar dene." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't transfer. Please try again."
+          }
+        }
+      }
+    },
+    "Sınırlı fotoğraf erişiminde Fotoğraflar'da albüm kullanılamaz; aynalama kapatıldı. Tam erişim için Ayarlar'ı aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album in Photos isn't available with limited photo access, so it was turned off. Open Settings to allow full access."
+          }
+        }
+      }
+    },
+    "Fotoğraflar erişimi kapalı; aynalama kapatıldı. İzin vermek için Ayarlar'ı aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos access is off, so Album in Photos was turned off. Open Settings to allow it."
+          }
+        }
+      }
+    },
+    "Henüz albümün yok." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don't have any albums yet."
           }
         }
       }

@@ -15,7 +15,7 @@ struct SharedAlbumCard: View {
     @State private var isSelecting = false
     @State private var selected: Set<UUID> = []
     @State private var pickerPhotos: [AlbumPhoto]?
-    @State private var exportMessage: String?
+    @State private var exportOutcome: AlbumExportOutcome?
     private var mirror: AlbumMirrorPrefs { .shared }
     private var sync: AlbumSync { .shared }
 
@@ -37,6 +37,7 @@ struct SharedAlbumCard: View {
                             Toggle(isOn: Binding(
                                 get: { mirror.isEnabled(trip.id) },
                                 set: { on in
+                                    mirror.setIssue(nil, trip: trip.id)
                                     mirror.setEnabled(on, trip: trip.id)
                                     if on { Task { await PhotosExporter.shared.mirror(trip.id, store: store) } }
                                 })) {
@@ -166,7 +167,7 @@ struct SharedAlbumCard: View {
             }
         }
         if isSelecting {
-            let chosen = all.filter { selected.contains($0.id) }
+            let chosen = photos.filter { selected.contains($0.id) }
             HStack(spacing: 10) {
                 Text("\(chosen.count) seçili").font(.caption.monospacedDigit()).foregroundStyle(Color.ink2)
                 Spacer()
@@ -176,9 +177,19 @@ struct SharedAlbumCard: View {
             .font(.system(.subheadline, weight: .semibold))
             .foregroundStyle(tintText)
         }
-        if let exportMessage {
-            Label(exportMessage, systemImage: "checkmark.circle").font(.caption).foregroundStyle(Color.ink2)
-                .transition(.opacity)
+        if let issue = mirror.issue(trip.id) {
+            PhotosAccessWarning(text: issue == .limitedAccess
+                                ? String(localized: "Sınırlı fotoğraf erişiminde Fotoğraflar'da albüm kullanılamaz; aynalama kapatıldı. Tam erişim için Ayarlar'ı aç.")
+                                : String(localized: "Fotoğraflar erişimi kapalı; aynalama kapatıldı. İzin vermek için Ayarlar'ı aç."),
+                                onDismiss: { mirror.setIssue(nil, trip: trip.id) })
+        }
+        if let exportOutcome {
+            if exportOutcome.needsSettings {
+                PhotosAccessWarning(text: exportOutcome.text, onDismiss: { withAnimation { self.exportOutcome = nil } })
+            } else {
+                Label(exportOutcome.text, systemImage: exportOutcome.symbol).font(.caption).foregroundStyle(Color.ink2)
+                    .transition(.opacity)
+            }
         }
     }
 
@@ -186,19 +197,27 @@ struct SharedAlbumCard: View {
         Task { show(await AlbumExportActions.save(photos, trip: trip, store: store)) }
     }
 
-    private func show(_ message: String) {
-        UIAccessibility.post(notification: .announcement, argument: message)
-        withAnimation { exportMessage = message; isSelecting = false; selected = [] }
+    private func show(_ outcome: AlbumExportOutcome) {
+        UIAccessibility.post(notification: .announcement, argument: outcome.text)
+        withAnimation {
+            exportOutcome = outcome
+            if !outcome.needsSettings { isSelecting = false; selected = [] }
+        }
+        // İzin uyarısı kullanıcı kapatana dek kalır; diğerleri kısa süre sonra kaybolur.
+        guard !outcome.needsSettings else { return }
         Task {
             try? await Task.sleep(for: .seconds(2.5))
-            withAnimation { if exportMessage == message { exportMessage = nil } }
+            withAnimation { if exportOutcome == outcome { exportOutcome = nil } }
         }
     }
 
     private func ownerChip(_ id: UUID?, title: String, member: Member? = nil) -> some View {
         let isOn = owner == id
         return Button {
-            withAnimation(.spring(duration: 0.25)) { owner = id }
+            withAnimation(.spring(duration: 0.25)) {
+                owner = id
+                selected = []   // gizlenen fotolar seçili kalıp görünmeden aktarılmasın
+            }
         } label: {
             HStack(spacing: 6) {
                 if let member { AvatarView(member: member, size: 20) }
@@ -272,6 +291,8 @@ struct PhotoViewer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(TripStore.self) private var store
     @State private var toast: String?
+    /// Toast bir izin uyarısıysa: Ayarlar düğmesiyle, kendiliğinden kaybolmadan gösterilir.
+    @State private var toastNeedsSettings = false
     @State private var toastTask: Task<Void, Never>?
     @State private var pickerPhoto: AlbumPhoto?
     private var prefs: MemoryPrefs { .shared }
@@ -363,16 +384,36 @@ struct PhotoViewer: View {
     }
 
     private func toastLabel(_ text: String) -> some View {
-        Text(text)
-            .font(.system(.footnote, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .background(.black.opacity(0.5), in: Capsule())
-            .transition(.opacity)
+        HStack(spacing: 10) {
+            Text(text)
+            if toastNeedsSettings, let url = URL(string: UIApplication.openSettingsURLString) {
+                Link("Ayarlar", destination: url).underline()
+                Button {
+                    withAnimation { toast = nil; toastNeedsSettings = false }
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .accessibilityLabel("Kapat")
+            }
+        }
+        .font(.system(.footnote, weight: .semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(.black.opacity(0.5), in: Capsule())
+        .padding(.horizontal, 16)
+        .transition(.opacity)
+    }
+
+    private func flash(_ outcome: AlbumExportOutcome) {
+        guard outcome.needsSettings else { return flash(outcome.text) }
+        toastTask?.cancel()
+        UIAccessibility.post(notification: .announcement, argument: outcome.text)
+        withAnimation { toast = outcome.text; toastNeedsSettings = true }
     }
 
     private func flash(_ text: String) {
         toastTask?.cancel()
+        toastNeedsSettings = false
         toastTask = Task {
             UIAccessibility.post(notification: .announcement, argument: text)
             withAnimation { toast = text }
@@ -429,30 +470,88 @@ private struct PhotoPage: View {
     }
 }
 
-/// Kaydet / albüme ekle işlemlerinin sonuç metni.
+/// Kaydet / albüme ekle işleminin sonucu: metin, simge ve Ayarlar'a yönlendirme gerekip gerekmediği.
+struct AlbumExportOutcome: Equatable {
+    enum Kind: Equatable { case success, partial, failure, denied, limitedAccess }
+    let kind: Kind
+    let text: String
+
+    /// İzin sorunu: kalıcı uyarı ve Ayarlar düğmesi.
+    var needsSettings: Bool { kind == .denied || kind == .limitedAccess }
+    var symbol: String {
+        switch kind {
+        case .success: "checkmark.circle"
+        case .partial, .failure: "exclamationmark.triangle"
+        case .denied, .limitedAccess: "lock"
+        }
+    }
+}
+
+/// Kaydet / albüme ekle işlemlerinin sonucu.
 @MainActor
 enum AlbumExportActions {
-    static func save(_ photos: [AlbumPhoto], trip: Trip, store: TripStore) async -> String {
+    static func save(_ photos: [AlbumPhoto], trip: Trip, store: TripStore) async -> AlbumExportOutcome {
         do {
             let count = try await PhotosExporter.shared.save(photos, trip: trip, store: store)
-            return message(saved: count, total: photos.count, verb: String(localized: "kaydedildi"))
+            return outcome(done: count, total: photos.count, success: String(localized: "\(count) fotoğraf kaydedildi"))
         } catch {
-            return String(localized: "Kaydedilemedi. Ayarlar'dan Fotoğraflar erişimini aç.")
+            return failure(error)
         }
     }
 
-    static func add(_ photos: [AlbumPhoto], to album: PHAssetCollection, trip: Trip, store: TripStore) async -> String {
+    static func add(_ photos: [AlbumPhoto], to album: PHAssetCollection, trip: Trip, store: TripStore) async -> AlbumExportOutcome {
         do {
             let count = try await PhotosExporter.shared.add(photos, to: album, trip: trip, store: store)
-            return message(saved: count, total: photos.count, verb: String(localized: "albüme eklendi"))
+            return outcome(done: count, total: photos.count, success: String(localized: "\(count) fotoğraf albüme eklendi"))
         } catch {
-            return String(localized: "Albüme eklenemedi. Ayarlar'dan Fotoğraflar erişimini aç.")
+            return failure(error)
         }
     }
 
-    private static func message(saved: Int, total: Int, verb: String) -> String {
-        saved == total
-            ? String(localized: "\(saved) fotoğraf \(verb)")
-            : String(localized: "\(saved) fotoğraf \(verb), \(total - saved) fotoğraf aktarılamadı")
+    static func failure(_ error: Error) -> AlbumExportOutcome {
+        switch error as? PhotosExporter.Failure {
+        case .denied:
+            AlbumExportOutcome(kind: .denied, text: String(localized: "Fotoğraflar erişimi kapalı. İzin vermek için Ayarlar'ı aç."))
+        case .limitedAccess:
+            AlbumExportOutcome(kind: .limitedAccess,
+                               text: String(localized: "Sınırlı fotoğraf erişiminde albümler kullanılamaz. Tam erişim için Ayarlar'ı aç; Kaydet yine çalışır."))
+        default:
+            AlbumExportOutcome(kind: .failure, text: String(localized: "Aktarılamadı. Lütfen tekrar dene."))
+        }
+    }
+
+    private static func outcome(done: Int, total: Int, success: String) -> AlbumExportOutcome {
+        let missing = total - done
+        if missing <= 0 { return AlbumExportOutcome(kind: .success, text: success) }
+        let failed = String(localized: "\(missing) fotoğraf aktarılamadı")
+        return done == 0
+            ? AlbumExportOutcome(kind: .failure, text: failed)
+            : AlbumExportOutcome(kind: .partial, text: "\(success), \(failed)")
+    }
+}
+
+/// İzin uyarısı: kalıcı metin, Ayarlar bağlantısı ve kapatma düğmesi.
+struct PhotosAccessWarning: View {
+    let text: String
+    var onDismiss: (() -> Void)?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.ink2)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(text).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    Link("Ayarlar", destination: url).font(.caption.weight(.semibold))
+                }
+            }
+            Spacer(minLength: 0)
+            if let onDismiss {
+                Button(action: onDismiss) { Image(systemName: "xmark").foregroundStyle(Color.ink3) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Kapat")
+            }
+        }
+        .font(.caption)
+        .transition(.opacity)
     }
 }

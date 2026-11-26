@@ -2,34 +2,50 @@ import Photos
 import SwiftUI
 
 /// Fotoğrafların ekleneceği albüm: yeni albüm ya da mevcut kullanıcı albümleri.
+/// Sınırlı ya da kapalı erişimde albümler kullanılamaz; liste yerine Ayarlar'a yönlendiren uyarı gösterilir.
 struct AlbumPickerSheet: View {
     let suggestedName: String
     let onPick: (PHAssetCollection) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var albums: [PHAssetCollection] = []
+    @State private var access: PHAuthorizationStatus?
     @State private var isNaming = false
     @State private var newName = ""
-    @State private var error: String?
+    @State private var error: AlbumExportOutcome?
 
     var body: some View {
         NavigationStack {
             List {
-                Button {
-                    newName = suggestedName
-                    isNaming = true
-                } label: {
-                    Label("Yeni albüm", systemImage: "plus.rectangle.on.folder")
-                }
-                Section("Albümlerin") {
-                    if albums.isEmpty {
-                        Text("Albüm bulunamadı. Sınırlı erişimde albümler listelenmeyebilir.")
-                            .font(.caption).foregroundStyle(Color.ink3)
+                switch access {
+                case nil:
+                    ProgressView()
+                case .authorized?:
+                    Button {
+                        newName = suggestedName
+                        isNaming = true
+                    } label: {
+                        Label("Yeni albüm", systemImage: "plus.rectangle.on.folder")
                     }
-                    ForEach(albums, id: \.localIdentifier) { album in
-                        Button(album.localizedTitle ?? String(localized: "Adsız albüm")) { finish(album) }
+                    Section("Albümlerin") {
+                        if albums.isEmpty {
+                            Text("Henüz albümün yok.").font(.caption).foregroundStyle(Color.ink3)
+                        }
+                        ForEach(albums, id: \.localIdentifier) { album in
+                            Button(album.localizedTitle ?? String(localized: "Adsız albüm")) { finish(album) }
+                        }
+                    }
+                case .limited?:
+                    PhotosAccessWarning(text: AlbumExportActions.failure(PhotosExporter.Failure.limitedAccess).text)
+                default:
+                    PhotosAccessWarning(text: AlbumExportActions.failure(PhotosExporter.Failure.denied).text)
+                }
+                if let error {
+                    if error.needsSettings {
+                        PhotosAccessWarning(text: error.text)
+                    } else {
+                        Text(error.text).font(.caption).foregroundStyle(Color.ink2)
                     }
                 }
-                if let error { Text(error).font(.caption).foregroundStyle(Color.ink2) }
             }
             .navigationTitle("Albüme ekle")
             .navigationBarTitleDisplayMode(.inline)
@@ -39,9 +55,17 @@ struct AlbumPickerSheet: View {
                 Button("Oluştur") { Task { await create() } }
                 Button("Vazgeç", role: .cancel) {}
             }
-            .task { albums = PhotosExporter.shared.userAlbums() }
+            .task { await load() }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func load() async {
+        let library = PhotoLibrary.shared
+        library.refreshStatus()
+        if library.status == .notDetermined { await library.requestAccess() }
+        access = library.status
+        albums = PhotosExporter.shared.userAlbums()
     }
 
     private func create() async {
@@ -50,7 +74,8 @@ struct AlbumPickerSheet: View {
         do {
             finish(try await PhotosExporter.shared.createAlbum(named: name))
         } catch {
-            self.error = String(localized: "Albüm oluşturulamadı. Ayarlar'dan Fotoğraflar erişimini kontrol et.")
+            self.error = AlbumExportActions.failure(error)
+            access = PhotoLibrary.shared.status
         }
     }
 
