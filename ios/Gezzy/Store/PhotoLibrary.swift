@@ -1,6 +1,7 @@
 import CoreLocation
 import Observation
 import Photos
+import UniformTypeIdentifiers
 import GezzyKit
 import UIKit
 
@@ -119,6 +120,26 @@ final class PhotoLibrary {
             }
         }
         return image?.jpegData(compressionQuality: 0.8)
+    }
+
+    /// Özgün fotoğraf kaynağı (düzenlenmişse düzenlenmiş tam boy). iCloud'daysa indirilir.
+    func albumOriginal(for id: String) async -> (data: Data, fileExtension: String)? {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
+        let resources = PHAssetResource.assetResources(for: asset)
+        guard let resource = resources.first(where: { $0.type == .fullSizePhoto }) ?? resources.first(where: { $0.type == .photo })
+        else { return nil }
+        let ext = UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension ?? "jpg"
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        final class Buffer: @unchecked Sendable { var data = Data() }
+        let buffer = Buffer()
+        return await withCheckedContinuation { continuation in
+            PHAssetResourceManager.default().requestData(for: resource, options: options,
+                                                         dataReceivedHandler: { buffer.data.append($0) },
+                                                         completionHandler: { error in
+                continuation.resume(returning: error == nil && !buffer.data.isEmpty ? (buffer.data, ext) : nil)
+            })
+        }
     }
 
     /// Tam ekran görüntüleyici ve kart çıktısı için büyük görsel; önbelleğe alınmaz (bellek şişmesin).

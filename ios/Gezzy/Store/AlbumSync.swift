@@ -3,7 +3,7 @@ import Observation
 import GezzyKit
 
 /// Ortak albüm: kişi onay verdiyse ve albüm açıksa (en az iki onay) seyahat günlerindeki fotoğraflarını
-/// 2048 px JPEG olarak hazırlar ve albüme ekler; dosyalar iCloud eşitlemesiyle ekibe gider.
+/// seçilen kalitede (Optimize: 2048 px JPEG, Orijinal: özgün dosya) hazırlar ve albüme ekler; dosyalar iCloud eşitlemesiyle ekibe gider.
 @MainActor
 @Observable
 final class AlbumSync {
@@ -47,8 +47,13 @@ final class AlbumSync {
             // Kullanıcı bu sırada onayını geri çektiyse dur.
             guard let current = store.trip(tripID), SharedAlbum.canView(store.me.id, in: current),
                   let photo = bySource[source] else { break }
-            guard let data = await library.albumJPEG(for: photo.id),
-                  let name = try? CoverImageStore.album.saveRaw(data, fileExtension: "jpg") else { continue }
+            let prepared: (data: Data, fileExtension: String)?
+            switch UploadSettings.shared.quality {
+            case .optimized: prepared = await library.albumJPEG(for: photo.id).map { ($0, "jpg") }
+            case .original: prepared = await library.albumOriginal(for: photo.id)
+            }
+            guard let prepared,
+                  let name = try? CoverImageStore.album.saveRaw(prepared.data, fileExtension: prepared.fileExtension) else { continue }
             batch.append(AlbumPhoto(ownerID: store.me.id, fileName: name, takenAt: photo.date, coordinate: photo.coordinate,
                                     sourceKey: source))
             // Az az ekle: ekip ilk fotoğrafları beklemeden görür, eşitleme küçük parçalarla ilerler.
