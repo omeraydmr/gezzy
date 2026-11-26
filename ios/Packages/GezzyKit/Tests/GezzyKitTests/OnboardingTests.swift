@@ -35,13 +35,11 @@ final class OnboardingTests: XCTestCase {
     }
 
     func testSurveyPageOrder() {
-        XCTAssertEqual(SurveyPage.pages(isPremium: false), [.companion, .frequency, .interests, .route, .persona])
-        XCTAssertEqual(SurveyPage.pages(isPremium: true), [.companion, .frequency, .interests, .persona])
-        XCTAssertEqual(SurveyPage.interests.next(isPremium: false), .route)
-        XCTAssertEqual(SurveyPage.interests.next(isPremium: true), .persona)
-        XCTAssertEqual(SurveyPage.persona.previous(isPremium: true), .interests)
-        XCTAssertNil(SurveyPage.persona.next(isPremium: false))
-        XCTAssertNil(SurveyPage.companion.previous(isPremium: false))
+        XCTAssertEqual(SurveyPage.pages, [.companion, .frequency, .interests, .route, .persona])
+        XCTAssertEqual(SurveyPage.interests.next(), .route)
+        XCTAssertEqual(SurveyPage.persona.previous(), .route)
+        XCTAssertNil(SurveyPage.persona.next())
+        XCTAssertNil(SurveyPage.companion.previous())
         XCTAssertTrue(SurveyPage.companion.advancesOnSelection)
         XCTAssertFalse(SurveyPage.interests.advancesOnSelection)
     }

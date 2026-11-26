@@ -84,21 +84,17 @@ extension TravelPreferences {
 public enum SurveyPage: Int, CaseIterable, Sendable {
     case companion, frequency, interests, route, persona
 
-    /// Premium kullanıcıya rota paylaşım sorusu sorulmaz.
-    public static func pages(isPremium: Bool) -> [SurveyPage] {
-        allCases.filter { !(isPremium && $0 == .route) }
+    /// Rota sayfası herkese gösterilir (bilgi notu; soru değil).
+    public static var pages: [SurveyPage] { allCases }
+
+    public func next() -> SurveyPage? {
+        guard let index = Self.pages.firstIndex(of: self), index + 1 < Self.pages.count else { return nil }
+        return Self.pages[index + 1]
     }
 
-    public func next(isPremium: Bool) -> SurveyPage? {
-        let pages = Self.pages(isPremium: isPremium)
-        guard let index = pages.firstIndex(of: self), index + 1 < pages.count else { return nil }
-        return pages[index + 1]
-    }
-
-    public func previous(isPremium: Bool) -> SurveyPage? {
-        let pages = Self.pages(isPremium: isPremium)
-        guard let index = pages.firstIndex(of: self), index > 0 else { return nil }
-        return pages[index - 1]
+    public func previous() -> SurveyPage? {
+        guard let index = Self.pages.firstIndex(of: self), index > 0 else { return nil }
+        return Self.pages[index - 1]
     }
 
     /// Tek seçimli sorularda seçim yapılınca kendiliğinden sonraki sayfaya geçilir.

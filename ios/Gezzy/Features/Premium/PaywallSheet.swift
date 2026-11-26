@@ -15,7 +15,7 @@ private enum PaywallTokens {
 /// Premium satın alma ekranı; her zaman kapatılabilir. Satın almadan ilk kez kapatılırken
 /// 24 saat geçerli, ilk sefere özel %40 indirim teklifi gösterilir.
 struct PaywallSheet: View {
-    enum Reason { case dataSharingDeclined, tripLimit, offlineMaps, autoPlan, profile, branding }
+    enum Reason { case tripLimit, offlineMaps, autoPlan, profile, branding }
 
     let reason: Reason
     let onPurchased: () -> Void
@@ -139,7 +139,6 @@ struct PaywallSheet: View {
 
     private var title: String {
         switch reason {
-        case .dataSharingDeclined: String(localized: "Verini paylaşmadan Gezzy'yi destekle")
         case .tripLimit: String(localized: "2 ücretsiz seyahatini kullandın")
         case .offlineMaps, .autoPlan: String(localized: "Bu bir Premium özelliği")
         case .profile: String(localized: "Gezzy Premium")
@@ -157,16 +156,12 @@ struct PaywallSheet: View {
     }
 
     private var benefitList: [Benefit] {
-        var list = [
+        [
             Benefit(id: "trips", symbol: "infinity", title: String(localized: "Sınırsız seyahat"), accent: .blue),
             Benefit(id: "maps", symbol: "map.fill", title: String(localized: "Çevrimdışı harita"), accent: .green),
             Benefit(id: "route", symbol: "wand.and.stars", title: String(localized: "Otomatik rota"), accent: .purple),
-            Benefit(id: "privacy", symbol: "lock.shield.fill", title: String(localized: "Rotan paylaşılmaz"), accent: .orange),
+            Benefit(id: "branding", symbol: "sparkles", title: String(localized: "İşaretsiz kartlar"), accent: .orange),
         ]
-        if reason == .branding {
-            list[3] = Benefit(id: "branding", symbol: "sparkles", title: String(localized: "İşaretsiz kartlar"), accent: .orange)
-        }
-        return list
     }
 
     /// Paywall'ın açılma sebebine denk gelen avantaj öne çıkar.
@@ -175,7 +170,6 @@ struct PaywallSheet: View {
         case .tripLimit: "trips"
         case .offlineMaps: "maps"
         case .autoPlan: "route"
-        case .dataSharingDeclined: "privacy"
         case .branding: "branding"
         case .profile: nil
         }

@@ -6,7 +6,6 @@ import GezzyKit
 struct SurveyPageView: View {
     let page: SurveyPage
     @Binding var preferences: TravelPreferences
-    @Binding var routeChoice: RouteReporter.Choice?
     /// Profil adımında seçilen ad ve renk; kişi kümelerinde kullanıcının kendisi gösterilir.
     let me: Member
     /// Tek seçimli sorularda seçim yapılınca çağrılır.
@@ -17,7 +16,7 @@ struct SurveyPageView: View {
         case .companion: CompanionPage(selection: $preferences.companion, me: me, onPicked: onPicked)
         case .frequency: FrequencyPage(selection: $preferences.frequency, onPicked: onPicked)
         case .interests: InterestsPage(preferences: $preferences)
-        case .route: RoutePage(choice: $routeChoice)
+        case .route: RoutePage()
         case .persona: PersonaPage(preferences: preferences, me: me)
         }
     }
@@ -386,10 +385,6 @@ private struct InterestsPage: View {
 // MARK: - 4 · Rota paylaşımı
 
 private struct RoutePage: View {
-    @Binding var choice: RouteReporter.Choice?
-    @Environment(Entitlements.self) private var entitlements
-    private var isPremium: Bool { entitlements.isPremium }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             RouteSketch()
@@ -397,22 +392,17 @@ private struct RoutePage: View {
                 .frame(maxWidth: .infinity)
                 .tray(padding: 0)
                 .staggered(0)
-            RouteSharingPrompt(choice: $choice)
-                .staggered(1)
-            if choice == .no && !isPremium {
-                Label {
-                    Text("Sorun değil. Paylaşmadan kullanmak Premium ile mümkün; Devam'a basınca seçenekleri gösteririz, istersen geçebilirsin.")
-                        .font(.caption)
-                        .foregroundStyle(Color.ink2)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "crown.fill").foregroundStyle(Accent.orange.base)
-                }
-                .tray(padding: 14)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Rotan başkalarına ilham olur", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                    .font(.tBodyStrong)
+                    .foregroundStyle(Color.ink)
+                Text(RouteReporter.explanation)
+                    .font(.caption)
+                    .foregroundStyle(Color.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .staggered(1)
         }
-        .animation(.spring(duration: 0.35), value: choice)
     }
 }
 

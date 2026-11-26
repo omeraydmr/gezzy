@@ -6,7 +6,6 @@ import GezzyKit
 struct CommunityShareCard: View {
     @Environment(\.tripPalette) private var palette
     @Environment(\.tripText) private var tintText
-    @Environment(Entitlements.self) private var entitlements
     @Environment(TripStore.self) private var store
     let trip: Trip
     /// Fotoğraflarla doğrulanan duraklar.
@@ -29,14 +28,13 @@ struct CommunityShareCard: View {
 
     private var reportStatus: ReportStatus? {
         switch reporter.state(for: trip.id) {
-        // Gönderilmiş rapor tercih ya da premium değişse de görünür ve geri alınabilir.
+        // Gönderilmiş rapor tercih değişse de görünür ve geri alınabilir.
         case .sent: return .sent
-        case .withdrawn, .skippedPremium: return .notSent
+        case .withdrawn: return .notSent
         case .rejected: return nil
         case .pending, nil:
             // Yalnızca bu cihazın gerçekten göndereceği seyahatlerde "Gönderilecek".
-            guard reporter.choice == .yes, !entitlements.isPremium,
-                  RouteReport.willSend(trip: trip, me: store.me.id) else { return nil }
+            guard reporter.isEnabled, RouteReport.willSend(trip: trip, me: store.me.id) else { return nil }
             return .pending
         }
     }

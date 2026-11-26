@@ -8,7 +8,6 @@ import GezzyKit
 /// Ekip paylaşımı ve eşitleme iCloud üzerinden yürür.
 struct OnboardingView: View {
     @Environment(TripStore.self) private var store
-    @Environment(Entitlements.self) private var entitlements
     /// Bitince ilk seyahati planlamak istendiyse true.
     let onFinish: (_ planFirstTrip: Bool) -> Void
 
@@ -30,11 +29,6 @@ struct OnboardingView: View {
     @State private var preferences: TravelPreferences
     @State private var cloudStatus: CloudStatus = .checking
     @State private var cloudUserID: String?
-    /// Rota paylaşım cevabı; "Devam" ile kaydedilir. Önceden seçili değil.
-    @State private var routeChoice: RouteReporter.Choice? = RouteReporter.shared.choice
-    @State private var isShowingPaywall = false
-    /// "Hayır" sonrası teklif bu ilk açılışta bir kez gösterilir; geri dönüp yeniden Devam'a basınca tekrar açılmaz.
-    @State private var didOfferPremium = false
     @FocusState private var isNameFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -78,10 +72,6 @@ struct OnboardingView: View {
         .sensoryFeedback(.success, trigger: confettiShots)
         .task { await checkCloud() }
         .interactiveDismissDisabled()
-        // "Hayır" deyip Devam'a basınca premium teklifi; satın alsa da kapatsa da anket sürer.
-        .sheet(isPresented: $isShowingPaywall, onDismiss: advanceAfterPaywall) {
-            PaywallSheet(reason: .dataSharingDeclined)
-        }
     }
 
     // MARK: Çerçeve
@@ -141,11 +131,8 @@ struct OnboardingView: View {
             case .survey:
                 Button("Devam") { advanceSurvey() }
                     .buttonStyle(.primary)
-                    .disabled(surveyPage == .route && needsRouteChoice)
-                    .opacity(surveyPage == .route && needsRouteChoice ? 0.5 : 1)
-                    .lightSweep(surveyPage == .persona || (surveyPage == .route && !needsRouteChoice), in: Capsule(),
+                    .lightSweep(surveyPage == .persona || surveyPage == .route, in: Capsule(),
                                 delay: surveyPage == .persona ? 1.8 : 0)
-                // Rota tercihi boş kalır; açılışta bir kez sorulur.
                 if surveyPage != .persona {
                     Button("Şimdilik geç") {
                         autoAdvance?.cancel()
@@ -193,7 +180,7 @@ struct OnboardingView: View {
             guard !(step == .survey && surveyPage == .persona) else { return }
             if dx > 0 {
                 if step != .welcome && step != .done { goBack() }
-            } else if step == .survey && !(surveyPage == .route && needsRouteChoice) {
+            } else if step == .survey {
                 advanceSurvey()
             }
         }
@@ -229,7 +216,7 @@ struct OnboardingView: View {
 
     private func goBack() {
         autoAdvance?.cancel()
-        if step == .survey, let previous = surveyPage.previous(isPremium: entitlements.isPremium) {
+        if step == .survey, let previous = surveyPage.previous() {
             turn(forward: false) { surveyPage = previous }
         } else {
             go(Step(rawValue: step.rawValue - 1) ?? .welcome)
@@ -404,33 +391,24 @@ struct OnboardingView: View {
     // MARK: 3 · Anket
 
     private var survey: some View {
-        SurveyPageView(page: surveyPage, preferences: $preferences, routeChoice: $routeChoice,
+        SurveyPageView(page: surveyPage, preferences: $preferences,
                        me: previewMember, onPicked: scheduleAutoAdvance)
             .transition(pageTransition)
     }
 
-    private var surveyPages: [SurveyPage] { SurveyPage.pages(isPremium: entitlements.isPremium) }
+    private var surveyPages: [SurveyPage] { SurveyPage.pages }
     private var surveyIndex: Int { surveyPages.firstIndex(of: surveyPage) ?? 0 }
     private var surveyFraction: Double { Double(surveyIndex) / Double(max(1, surveyPages.count - 1)) }
 
     private func advanceSurvey() {
         autoAdvance?.cancel()
-        if surveyPage == .route, routeChoice == .no, !entitlements.isPremium, !didOfferPremium {
-            didOfferPremium = true
-            isShowingPaywall = true
-            return
-        }
-        if let next = surveyPage.next(isPremium: entitlements.isPremium) {
+        if let next = surveyPage.next() {
             turn(forward: true) { surveyPage = next }
         } else {
-            saveRouteChoice()
+            // Daha önce bitmiş seyahatler de gönderilsin (kullanıcı kapatmadıysa).
+            Task { await RouteReporter.shared.run(store: store) }
             go(.cloud)
         }
-    }
-
-    private func advanceAfterPaywall() {
-        guard step == .survey, surveyPage == .route else { return }
-        advanceSurvey()
     }
 
     /// Tek seçimli soruda seçimin animasyonu görünsün diye kısa bir bekleyişten sonra ilerler.
@@ -442,18 +420,6 @@ struct OnboardingView: View {
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 650))
             guard !Task.isCancelled, step == .survey, surveyPage == page else { return }
             advanceSurvey()
-        }
-    }
-
-    /// Premium değilse rota sorusu cevaplanmadan devam edilmez.
-    private var needsRouteChoice: Bool { !entitlements.isPremium && routeChoice == nil }
-
-    private func saveRouteChoice() {
-        guard !entitlements.isPremium, let routeChoice else { return }
-        RouteReporter.shared.setChoice(routeChoice)
-        if routeChoice == .yes {
-            // Daha önce bitmiş seyahatler de gönderilsin.
-            Task { await RouteReporter.shared.run(store: store) }
         }
     }
 
