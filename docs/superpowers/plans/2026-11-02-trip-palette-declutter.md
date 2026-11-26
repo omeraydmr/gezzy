@@ -6,7 +6,7 @@
 
 **Architecture:** Palet verisi ve fotoğraftan türetme GezzyKit'te saf `TripPalette` olarak durur (hex `UInt32`, XCTest). Uygulama `Trip.palette` ile paleti seçer, `tripPalette` ortam değeriyle alt ekranlara iner; mevcut `tripTint` palet vurgusuna eşitlenir. Sadeleştirme Plan sekmesi, Fikirler kartı ve diğer sekmelerde kurallarla yapılır.
 
-**Tech Stack:** Swift 6, SwiftUI (iOS 17), MapKit, GezzyKit SwiftPM paketi, XCTest.
+**Tech Stack:** Swift (5 dil modu), SwiftUI (iOS 17), MapKit, GezzyKit SwiftPM paketi, XCTest.
 
 **Spec:** `docs/superpowers/specs/2026-11-02-trip-palette-declutter-design.md`
 

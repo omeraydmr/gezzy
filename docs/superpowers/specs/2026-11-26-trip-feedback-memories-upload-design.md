@@ -48,6 +48,14 @@ değişiklikler Gezzy'ye yansımaz), sunucu tarafı değişiklik.
 - Kullanılmayan `RouteSharingPrompt` / `RouteSharingPromptSheet` silinir; `explanation` metni bir yerde tutulur
   (ör. `RouteReporter.explanation`).
 
+### Premium vaadi
+
+- Paywall'daki "Rotan paylaşılmaz" avantajı kaldırılır; dördüncü avantaj her zaman "İşaretsiz kartlar".
+- `PaywallSheet.Reason.dataSharingDeclined` ve onu açan iki yer (onboarding "Hayır" sonrası, TripsView sheet) kalkar.
+- Karar (2026-11-26): mevcut aboneler dahil herkes kapsamda; Profil'den kapatabilirler. Muafiyet yok.
+- Onboarding'de rota sayfası artık premium kullanıcılara da gösterilir (bilgi notu olarak);
+  `SurveyPage.pages(isPremium:)` parametresiz `SurveyPage.pages` olur.
+
 ### Dış iş (kod dışı, kullanıcıda)
 
 Gizlilik politikası ve App Store Connect → App Privacy etiketi "varsayılan açık, kapatılabilir anonim rota verisi"

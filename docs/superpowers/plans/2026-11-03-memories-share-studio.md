@@ -6,7 +6,7 @@
 
 **Architecture:** Saf kurallar GezzyKit'te (`MemoryHighlights`, `ShareCardConfig`). Uygulamada `MemoryPrefs` (cihazda favori/gizli), yeni Anılar düzeni (`HighlightsStrip`, `MemoryJournal`), `ShareStudioView` + `CardTemplates` + `CardRenderer`. Fotoğraflar cihazdan çıkmaz.
 
-**Tech Stack:** Swift 6, SwiftUI iOS 17, MapKit (`Map`, `MKMapSnapshotter`), Photos, `ImageRenderer`, GezzyKit + XCTest.
+**Tech Stack:** Swift (5 dil modu), SwiftUI iOS 17, MapKit (`Map`, `MKMapSnapshotter`), Photos, `ImageRenderer`, GezzyKit + XCTest.
 
 **Spec:** `docs/superpowers/specs/2026-11-03-memories-share-studio-design.md`
 

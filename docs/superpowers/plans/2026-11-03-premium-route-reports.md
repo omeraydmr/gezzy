@@ -6,7 +6,7 @@
 
 **Architecture:** Saf kurallar GezzyKit'te (`PremiumRules`, `RouteReport`). Uygulamada `Entitlements` (StoreKit), `TripAllowance` (Keychain sayaç), `PaywallSheet`, `RouteReporter` (ön plana gelişte gönderim). Sunucu Cloudflare Worker + D1: yeni `trip_reports` tablosu ve uç noktalar.
 
-**Tech Stack:** Swift 6, SwiftUI iOS 17, StoreKit 2, Security (Keychain), GezzyKit SwiftPM + XCTest, TypeScript Worker + D1, `node --test`.
+**Tech Stack:** Swift (5 dil modu), SwiftUI iOS 17, StoreKit 2, Security (Keychain), GezzyKit SwiftPM + XCTest, TypeScript Worker + D1, `node --test`.
 
 **Specs:** `docs/superpowers/specs/2026-11-02-premium-subscription-design.md`, `docs/superpowers/specs/2026-11-02-trip-route-reports-design.md`
 
