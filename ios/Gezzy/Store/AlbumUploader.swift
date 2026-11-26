@@ -202,7 +202,8 @@ final class AlbumUploader {
     /// Yeniden denemekle düzelmeyecek kayıt hataları.
     private static let permanentCodes: Set<CKError.Code> = [
         .permissionFailure, .invalidArguments, .constraintViolation, .assetFileNotFound,
-        .badContainer, .missingEntitlement, .incompatibleVersion, .referenceViolation,
+        .badContainer, .missingEntitlement, .incompatibleVersion,
+        // `.referenceViolation` (üst seyahat kaydı henüz sunucuda yok) geçicidir: seyahat itilince düzelir.
     ]
 
     private func recordFinished(_ name: String, outcome: RecordOutcome, tripID: UUID?) {
@@ -270,6 +271,15 @@ final class AlbumUploader {
                 container.add(operation)
             }
         }
+    }
+
+    /// Seyahat kaydı buluta yazıldı: üst kayıt artık var; o seyahatin reddedilenleri ve geri çekilme sıfırlanır,
+    /// bekleyenler hemen denenir.
+    func tripSaved(_ tripID: UUID) {
+        rejected[tripID] = nil
+        failures = 0
+        nextAllowedRun = nil
+        kick()
     }
 
     /// Kullanıcı iCloud alanını boşalttıktan sonra (albüm ekranındaki düğme) tekrar dene.

@@ -289,7 +289,7 @@ final class CloudSync {
             guard let trip = store.trip(id) else { continue }
             do {
                 try await save(trip)
-                AlbumUploader.shared.kick()
+                AlbumUploader.shared.tripSaved(id)
                 if sharedByMe.contains(id) { await applyPermissions(of: trip) }
             } catch let error as CKError where error.code == .permissionFailure {
                 // Sahip yetkimizi "sadece görür" yaptı: değişiklik sunucuya yazılamaz, tekrar denenmez.
