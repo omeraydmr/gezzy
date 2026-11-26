@@ -11313,9 +11313,21 @@
     "iCloud alanı dolu · %lld fotoğraf bekliyor" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud storage full · %lld photos waiting"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iCloud storage full · %lld photo waiting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iCloud storage full · %lld photos waiting"
+                }
+              }
+            }
           }
         }
       }
@@ -11333,9 +11345,21 @@
     "Bağlantı bekleniyor · %lld fotoğraf" : {
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for a connection · %lld photos"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting for a connection · %lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting for a connection · %lld photos"
+                }
+              }
+            }
           }
         }
       }
@@ -11343,9 +11367,73 @@
     "Wi-Fi bekleniyor · %lld fotoğraf" : {
       "localizations" : {
         "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting for Wi-Fi · %lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting for Wi-Fi · %lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Ortak albüm hazırlanıyor" : {
+      "localizations" : {
+        "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for Wi-Fi · %lld photos"
+            "value" : "Preparing shared album"
+          }
+        }
+      }
+    },
+    "Fotoğraflar taranıyor…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding photos…"
+          }
+        }
+      }
+    },
+    "%lld/%lld fotoğraf" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%#@photos@"
+          },
+          "substitutions" : {
+            "photos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg photo"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg photos"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
