@@ -24,7 +24,8 @@ struct PlacesStrip: View {
     }
 
     private func card(_ place: PlaceMemories.Place) -> some View {
-        let name = place.name ?? fallbackName(place)
+        var name = place.name ?? fallbackName(place)
+        if name.isEmpty { name = place.kind?.title ?? String(localized: "Adsız durak") }
         return Button {
             onOpen(PhotoViewerContext(items: place.items.map(Self.viewerItem), index: 0))
         } label: {
@@ -37,9 +38,11 @@ struct PlacesStrip: View {
                         }
                     }
                 }
+                .accessibilityHidden(true)
                 .clipShape(RoundedRectangle(cornerRadius: Radius.thumb, style: .continuous))
                 HStack(spacing: 5) {
                     Image(systemName: place.kind?.symbol ?? "safari.fill").font(.caption2).foregroundStyle(Color.ink3)
+                        .accessibilityHidden(true)
                     Text(name).font(.tCaption).foregroundStyle(Color.ink).lineLimit(1)
                 }
                 HStack(spacing: 6) {

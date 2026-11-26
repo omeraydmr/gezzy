@@ -19,6 +19,7 @@ struct MemoriesSection: View {
     @Environment(\.tripPalette) private var palette
     let trip: Trip
 
+    /// Etiketsiz anlar; durak etiketleri `rederive()` içinde güncel duraklarla uygulanır.
     @State private var moments: [PhotoClusterer.Moment]?
     @State private var viewer: PhotoViewerContext?
     @State private var studioRequest: StudioRequest?
@@ -28,6 +29,8 @@ struct MemoriesSection: View {
     private var prefs: MemoryPrefs { .shared }
 
     private struct Derived {
+        /// Duraklarla etiketlenmiş tüm anlar (gizlenenler dahil).
+        var labeled: [PhotoClusterer.Moment]
         var visible: [PhotoClusterer.Moment]
         var days: [MemoryHighlights.DayHighlight]
         var places: [PlaceMemories.Place]
@@ -61,10 +64,10 @@ struct MemoriesSection: View {
             shareRow
             SharedAlbumCard(trip: trip)
             if CommunityService.shared.isConfigured && CommunityPlaces.canContribute(trip) {
-                CommunityShareCard(trip: trip, verified: CommunityPlaces.verifiedStops(in: trip, moments: moments ?? []))
+                CommunityShareCard(trip: trip, verified: CommunityPlaces.verifiedStops(in: trip, moments: derived?.labeled ?? []))
             }
         }
-        .task(id: "\(trip.id)-\(library.status.rawValue)-\(library.revision)-\(trip.stops.count)") { await load() }
+        .task(id: "\(trip.id)-\(library.status.rawValue)-\(library.revision)") { await load() }
         .onChange(of: moments, initial: true) { rederive() }
         .onChange(of: hidden) { rederive() }
         .onChange(of: favorites) { rederive() }
@@ -80,7 +83,7 @@ struct MemoriesSection: View {
                 .environment(store)
         }
         .fullScreenCover(item: $studioRequest) { request in
-            ShareStudioView(trip: trip, request: request, moments: moments)
+            ShareStudioView(trip: trip, request: request, moments: derived?.labeled)
                 .environment(store)
                 .environment(\.tripPalette, palette)
                 .environment(\.tripTint, tint)
@@ -153,11 +156,14 @@ struct MemoriesSection: View {
     }
 
     private func rederive() {
-        guard let moments, !moments.isEmpty else { derived = nil; return }
+        guard let unlabeled = moments, !unlabeled.isEmpty else { derived = nil; return }
+        // Etiketler her seferinde güncel duraklarla yeniden hesaplanır (anlar × duraklar, ucuz).
+        let moments = PhotoClusterer.label(unlabeled, stops: trip.stops)
         let hidden = prefs.hidden(trip.id)
         let allIDs = Set(moments.flatMap(\.photoIDs))
         let album = SharedAlbum.canView(store.me.id, in: trip) ? SharedAlbum.visiblePhotos(in: trip) : []
         derived = Derived(
+            labeled: moments,
             visible: Self.visible(moments, hidden: hidden),
             days: MemoryHighlights.days(moments: moments, favorites: prefs.favorites(trip.id), hidden: hidden),
             places: PlaceMemories.places(moments: moments, stops: trip.stops, album: album, hidden: hidden),
@@ -214,7 +220,7 @@ struct MemoriesSection: View {
     private func load() async {
         guard library.canRead else { return }
         let photos = await library.photos(for: trip)
-        let grouped = PhotoClusterer.label(PhotoClusterer.moments(photos), stops: trip.stops)
+        let grouped = PhotoClusterer.moments(photos)
         withAnimation { moments = grouped }
     }
 }

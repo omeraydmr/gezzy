@@ -2670,6 +2670,16 @@
         }
       }
     },
+    "Adsız durak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unnamed stop"
+          }
+        }
+      }
+    },
     "Adsız yer" : {
       "localizations" : {
         "en" : {

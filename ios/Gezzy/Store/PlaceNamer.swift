@@ -13,7 +13,7 @@ final class PlaceNamer {
     /// Bekleyen koordinatlar (önbellekte olmayan, `cacheKey` ile tekilleştirilmiş); çalışan döngü bunları boşaltır.
     @ObservationIgnored private var queue: [Coordinate] = []
     @ObservationIgnored private var queued: Set<String> = []
-    @ObservationIgnored private var draining = false
+    @ObservationIgnored private var drainTask: Task<Void, Never>?
 
     /// Bir `resolve` çağrısında en fazla bu kadar ters geocode denemesi yapılır; kalanlar kuyrukta bekler.
     private static let attemptsPerRun = 10
@@ -22,8 +22,9 @@ final class PlaceNamer {
 
     func name(for coordinate: Coordinate) -> String? { names[Self.cacheKey(coordinate)] }
 
-    /// Önbellekte ve kuyrukta olmayanları kuyruğa ekler, çalışan döngü yoksa boşaltır. Döngü en fazla 10 deneme
-    /// yapar; ağ ya da sık istek hatasında durur ve kalan koordinatları kuyrukta bırakır. Hatalar sessizce geçilir.
+    /// Önbellekte ve kuyrukta olmayanları kuyruğa ekler; çalışan döngü yoksa çağıranın iptalinden bağımsız bir
+    /// `Task` içinde başlatır (LazyVStack kaydırmasında `.task` iptal edilse de kuyruk boşalır). Adlar `names`
+    /// üzerinden gözlenir; çağıran döngü bitene kadar bekler.
     func resolve(_ coordinates: [Coordinate]) async {
         for coordinate in coordinates {
             let key = Self.cacheKey(coordinate)
@@ -31,14 +32,21 @@ final class PlaceNamer {
             queue.append(coordinate)
             queued.insert(key)
         }
-        guard !draining else { return }
-        draining = true
-        defer { draining = false }
+        if drainTask == nil, !queue.isEmpty {
+            drainTask = Task { [weak self] in
+                await self?.drain()
+                self?.drainTask = nil
+            }
+        }
+        await drainTask?.value
+    }
 
+    /// En fazla 10 deneme yapar; ağ ya da sık istek hatasında durur ve kalan koordinatları kuyrukta bırakır.
+    private func drain() async {
         let geocoder = CLGeocoder()
         var attempts = 0
         var changed = false
-        while !queue.isEmpty, attempts < Self.attemptsPerRun, !Task.isCancelled {
+        while !queue.isEmpty, attempts < Self.attemptsPerRun {
             let coordinate = queue.removeFirst()
             let key = Self.cacheKey(coordinate)
             queued.remove(key)
@@ -57,12 +65,7 @@ final class PlaceNamer {
                 queued.insert(key)
                 break
             } catch {
-                // İptal edildiyse koordinat kuyrukta kalır; sonuç yok ya da diğer hatalarda atlanır.
-                if Task.isCancelled {
-                    queue.insert(coordinate, at: 0)
-                    queued.insert(key)
-                    break
-                }
+                // Sonuç yok ya da diğer hatalar: koordinat atlanır.
             }
         }
         if changed { UserDefaults.standard.set(names, forKey: Self.key) }
