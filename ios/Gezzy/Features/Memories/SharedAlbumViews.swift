@@ -500,7 +500,7 @@ struct PhotoViewer: View {
         toastTask?.cancel()
         toastTask = Task {
             var ok = false
-            if let data = await PhotoLibrary.shared.albumJPEG(for: photoID) {
+            if let data = await PhotoLibrary.shared.albumJPEG(for: photoID, allowNetwork: true) {
                 ok = (try? store.setCoverPhoto(data, for: tripID)) != nil
             }
             guard !Task.isCancelled else { return }

@@ -96,6 +96,23 @@ final class CloudSync {
         starting = nil
     }
 
+    /// Daha önce (ör. arka plan görevinde) başarıyla başlatıldıysa yalnızca yeni değişiklikleri çeker; yoksa başlatır.
+    /// Böylece sahne açılışı tüm seyahatleri yeniden çekip yeniden göndermez.
+    func startOrRefresh(with store: TripStore) async {
+        if hasStarted, starting == nil, isAvailable, self.store === store {
+            await refresh()
+        } else {
+            await start(with: store)
+        }
+    }
+
+    /// Bekleyen değişiklikleri beklemeden gönderir (arka plan görevi bitmeden önce).
+    func pushNow() async {
+        pushTask?.cancel()
+        pushTask = nil
+        await push()
+    }
+
     private func performStart(with store: TripStore) async {
         hasStarted = true
         self.store = store

@@ -75,9 +75,29 @@ final class AlbumUploader {
         }
     }
 
-    /// Bekleyenleri ve engeli hesaplar; `startUploads` ise başlatılabilenleri yükler.
-    private func run(startUploads: Bool) {
-        guard let store, started else { return }
+    /// Arka plan görevi bitmeden: beklemeden değerlendirir ve başlatılan yüklemelerin yoklaması bitip uzun ömürlü
+    /// işlemleri iCloud kuyruğuna eklenene kadar bekler (görev erken biterse yükleme hiç başlamazdı).
+    /// Geri çekilme sürüyorsa beklenmez; sonraki fırsata kalır.
+    func startPendingNow() async {
+        guard started else { return }
+        if let next = nextAllowedRun, next > .now { return }
+        kickTask?.cancel()
+        kickTask = nil
+        for task in run(startUploads: true) { await task.value }
+    }
+
+    /// Şu anki bağlantıda bu seyahatin albümü için ağ (iCloud'dan özgün fotoğraf indirme dahil) kullanılabilir mi.
+    /// İzleme başlamadıysa bağlantı bilinmez: kullanılmaz.
+    func allowsNetwork(for tripID: UUID) -> Bool {
+        started && AlbumPreparation.allowsNetworkFetch(UploadSettings.shared.network(for: tripID), onWiFi: onWiFi,
+                                                       hasNetwork: hasNetwork)
+    }
+
+    /// Bekleyenleri ve engeli hesaplar; `startUploads` ise başlatılabilenleri yükler. Başlatılanların görevleri döner.
+    @discardableResult
+    private func run(startUploads: Bool) -> [Task<Void, Never>] {
+        guard let store, started else { return [] }
+        var tasks: [Task<Void, Never>] = []
         var waiting: [UUID: Int] = [:]
         var anyBlocked: Blocker?
         for trip in store.trips where SharedAlbum.canView(store.me.id, in: trip) {
@@ -99,14 +119,19 @@ final class AlbumUploader {
             }
             guard startUploads else { continue }
             for start in stride(from: 0, to: pending.count, by: Self.chunk) {
-                upload(Array(pending[start..<min(start + Self.chunk, pending.count)]), tripID: trip.id, network: network)
+                if let task = upload(Array(pending[start..<min(start + Self.chunk, pending.count)]), tripID: trip.id,
+                                     network: network) {
+                    tasks.append(task)
+                }
             }
         }
         self.waiting = waiting
         if blocker != .quotaExceeded { blocker = anyBlocked }
+        return tasks
     }
 
-    private func upload(_ photos: [AlbumPhoto], tripID: UUID, network: UploadNetwork) {
+    /// Yoklamayı ve uzun ömürlü işlemin kuyruğa eklenmesini yapan görevi döner.
+    private func upload(_ photos: [AlbumPhoto], tripID: UUID, network: UploadNetwork) -> Task<Void, Never>? {
         let parent = cloud.recordID(for: tripID)
         let database = cloud.database(for: tripID)
         let records: [CKRecord] = photos.compactMap { photo in
@@ -120,9 +145,9 @@ final class AlbumUploader {
             record.setParent(parent)
             return record
         }
-        guard !records.isEmpty else { return }
+        guard !records.isEmpty else { return nil }
         records.forEach { inFlight.insert($0.recordID.recordName) }
-        Task {
+        return Task {
             // Önceki oturumun işlemi uygulama kapalıyken bitmiş olabilir (geri çağırma kaybolur): sunucuda zaten
             // olanlar yalnızca üst veriyle yoklanır, büyük dosya yeniden gönderilmez.
             let found = await Self.existingIDs(records.map(\.recordID), in: database, allowsCellular: network.allowsCellular)

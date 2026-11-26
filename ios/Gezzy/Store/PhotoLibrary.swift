@@ -102,12 +102,13 @@ final class PhotoLibrary {
     }
 
     /// Ortak albüme yüklenecek JPEG: uzun kenarı en fazla `maxPixelSize`, konum ve diğer meta veriler olmadan.
-    func albumJPEG(for id: String, maxPixelSize: CGFloat = 2048) async -> Data? {
+    /// `allowNetwork` false ise yalnızca cihazdaki kopya kullanılır; fotoğraf yalnızca iCloud'daysa nil döner.
+    func albumJPEG(for id: String, maxPixelSize: CGFloat = 2048, allowNetwork: Bool) async -> Data? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .exact
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = allowNetwork
         let scale = min(1, maxPixelSize / CGFloat(max(asset.pixelWidth, asset.pixelHeight, 1)))
         let target = CGSize(width: CGFloat(asset.pixelWidth) * scale, height: CGFloat(asset.pixelHeight) * scale)
         let image: UIImage? = await withCheckedContinuation { continuation in
@@ -122,24 +123,39 @@ final class PhotoLibrary {
         return image?.jpegData(compressionQuality: 0.8)
     }
 
-    /// Özgün fotoğraf kaynağı (düzenlenmişse düzenlenmiş tam boy). iCloud'daysa indirilir.
-    func albumOriginal(for id: String) async -> (data: Data, fileExtension: String)? {
+    /// Süren özgün dosya istekleri; arka plan görevi süresi dolunca iptal edilir (iCloud indirmesi beklenmesin).
+    @ObservationIgnored private var albumResourceRequests: Set<PHAssetResourceDataRequestID> = []
+
+    /// Süren albüm özgün dosya isteklerini iptal eder; bekleyen çağrılar nil döner (fotoğraf beklemede kalır).
+    func cancelAlbumRequests() {
+        for id in albumResourceRequests { PHAssetResourceManager.default().cancelDataRequest(id) }
+        albumResourceRequests.removeAll()
+    }
+
+    /// Özgün fotoğraf kaynağı (düzenlenmişse düzenlenmiş tam boy). `allowNetwork` ise iCloud'daysa indirilir,
+    /// değilse yalnızca cihazdaki kopya kullanılır.
+    func albumOriginal(for id: String, allowNetwork: Bool) async -> (data: Data, fileExtension: String)? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
         let resources = PHAssetResource.assetResources(for: asset)
         guard let resource = resources.first(where: { $0.type == .fullSizePhoto }) ?? resources.first(where: { $0.type == .photo })
         else { return nil }
         let ext = UTType(resource.uniformTypeIdentifier)?.preferredFilenameExtension ?? "jpg"
         let options = PHAssetResourceRequestOptions()
-        options.isNetworkAccessAllowed = true
+        options.isNetworkAccessAllowed = allowNetwork
         final class Buffer: @unchecked Sendable { var data = Data() }
         let buffer = Buffer()
-        return await withCheckedContinuation { continuation in
-            PHAssetResourceManager.default().requestData(for: resource, options: options,
-                                                         dataReceivedHandler: { buffer.data.append($0) },
-                                                         completionHandler: { error in
+        var requestID: PHAssetResourceDataRequestID?
+        let result: (data: Data, fileExtension: String)? = await withCheckedContinuation { continuation in
+            // İptal edilirse de tamamlama bloğu (hatayla) çağrılır.
+            requestID = PHAssetResourceManager.default().requestData(for: resource, options: options,
+                                                                     dataReceivedHandler: { buffer.data.append($0) },
+                                                                     completionHandler: { error in
                 continuation.resume(returning: error == nil && !buffer.data.isEmpty ? (buffer.data, ext) : nil)
             })
+            if let requestID { albumResourceRequests.insert(requestID) }
         }
+        if let requestID { albumResourceRequests.remove(requestID) }
+        return result
     }
 
     /// Tam ekran görüntüleyici ve kart çıktısı için büyük görsel; önbelleğe alınmaz (bellek şişmesin).

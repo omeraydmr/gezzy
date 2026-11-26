@@ -25,7 +25,8 @@ struct GezzyApp: App {
                     store.reloadIfNeeded()
                     await store.waitUntilLoaded()
                     WidgetBridge.shared.tripsChanged(store.trips)
-                    await CloudSync.shared.start(with: store)
+                    // Arka plan görevi zaten başlattıysa tüm seyahatler yeniden çekilip gönderilmez.
+                    await CloudSync.shared.startOrRefresh(with: store)
                     await AlbumUploader.shared.start(store: store)
                     NotificationScheduler.shared.documentsChanged(store.me.passport)
                     NotificationScheduler.shared.tripsChanged(store.trips)

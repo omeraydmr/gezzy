@@ -1,6 +1,7 @@
 import BackgroundTasks
 import Foundation
 import GezzyKit
+import os
 import UIKit
 
 /// Ortak albüm için arka plan görevleri: periyodik tarama (BGProcessingTask) ve iOS 26'da kullanıcının başlattığı
@@ -62,22 +63,44 @@ enum AlbumBackground {
             task.setTaskCompleted(success: false)
             return
         }
+        // Bir sonraki tarama şimdiden istenir: görev süre dolunca askıya alınırsa da plan kaybolmaz.
+        schedule()
+        let run = TaskRun()
         let work = Task { @MainActor in
-            let store = AppServices.store
-            if !CloudSync.shared.hasStarted { await CloudSync.shared.start(with: store) }
+            // Sahne daha önce başlattıysa yalnızca yeni değişiklikler çekilir.
+            await CloudSync.shared.startOrRefresh(with: store)
             await AlbumUploader.shared.start(store: store)
-            for trip in store.trips where SharedAlbum.canView(store.me.id, in: trip)
-                && AlbumUploadQueue.isScanWindow(start: trip.startDate, end: trip.endDate, now: .now) {
-                guard !Task.isCancelled else { break }
-                await AlbumSync.shared.sync(trip.id, store: store)
+            let tripIDs = store.trips.filter { trip in
+                SharedAlbum.canView(store.me.id, in: trip)
+                    && AlbumUploadQueue.isScanWindow(start: trip.startDate, end: trip.endDate, now: .now)
+            }.map(\.id)
+            // Bu görev sürerken kısa arka plan süresinin dolması hazırlamayı durdurmasın.
+            tripIDs.forEach(AlbumSync.shared.claimBackground)
+            defer { tripIDs.forEach(AlbumSync.shared.releaseBackground) }
+            for id in tripIDs {
+                if run.stopRequested { break }
+                await AlbumSync.shared.sync(id, store: store, shouldStop: { run.stopRequested })
             }
             store.flush()
-            AlbumUploader.shared.kick()
+            guard !run.stopRequested else { return }
+            // Görev bitmeden yeni fotoğraflar seyahat kaydıyla gönderilir ve yüklemeleri iCloud kuyruğuna girer;
+            // gecikmeli (debounce) yollar beklenirse süreç askıya alınıp hiçbiri başlamayabilirdi.
+            await CloudSync.shared.pushNow()
+            await AlbumUploader.shared.startPendingNow()
         }
-        task.expirationHandler = { work.cancel() }
+        task.expirationHandler = {
+            // Süre doldu: hemen tamamlanır (iCloud indirmesi ya da eşitleme beklenmez), iş durdurulur.
+            run.stop()
+            work.cancel()
+            if run.claimCompletion() { task.setTaskCompleted(success: false) }
+            Task { @MainActor in
+                PhotoLibrary.shared.cancelAlbumRequests()
+                AppServices.store.flush()
+            }
+        }
         await work.value
         schedule()
-        task.setTaskCompleted(success: !work.isCancelled)
+        if run.claimCompletion() { task.setTaskCompleted(success: !run.stopRequested) }
     }
 
     /// iOS 26+: kullanıcı fotoğraflarını paylaşmaya onay verdiğinde başlayan hazırlama, uygulamadan çıkılsa da
@@ -101,30 +124,69 @@ enum AlbumBackground {
         try? BGTaskScheduler.shared.submit(request)
     }
 
-    /// Hazırlama bitene kadar ilerlemeyi sisteme yansıtır.
+    /// Hazırlama bitene kadar ilerlemeyi sisteme yansıtır; bu sürede seyahat bu göreve aittir (kısa arka plan
+    /// süresinin dolması hazırlamayı durdurmaz).
     @available(iOS 26, *)
     private static func follow(_ task: BGContinuedProcessingTask, tripID: UUID) async {
-        task.progress.totalUnitCount = 100
+        let title = String(localized: "Ortak albüm hazırlanıyor")
+        let run = TaskRun()
+        AlbumSync.shared.claimBackground(tripID)
+        task.progress.totalUnitCount = 0
+        task.progress.completedUnitCount = 0
         let work = Task { @MainActor in
             let started = Date.now
-            while !Task.isCancelled {
-                let progress = AlbumSync.shared.progress[tripID]
+            while !run.stopRequested {
+                let sync = AlbumSync.shared
+                let progress = sync.progress[tripID]
                 // Hazırlama henüz başlamamış olabilir (onaydan hemen sonra); kısa bir süre bekle.
-                if progress == nil && !AlbumSync.shared.isRunning(tripID) && Date.now.timeIntervalSince(started) > 3 {
+                if progress == nil && !sync.isRunning(tripID) && Date.now.timeIntervalSince(started) > 3 {
                     break
                 }
                 if let progress, progress.total > 0 {
-                    task.progress.completedUnitCount = Int64(Double(progress.done) / Double(progress.total) * 100)
-                    task.updateTitle(String(localized: "Ortak albüm hazırlanıyor"),
-                                     subtitle: String(localized: "\(progress.done)/\(progress.total) fotoğraf"))
+                    let units = AlbumPreparation.progressUnits(done: progress.done, total: progress.total)
+                    task.progress.totalUnitCount = units.total
+                    task.progress.completedUnitCount = units.completed
+                    task.updateTitle(title, subtitle: String(localized: "\(progress.done)/\(progress.total) fotoğraf"))
+                } else if sync.isRunning(tripID) {
+                    // Adaylar toplanıyor (toplam henüz bilinmiyor).
+                    task.updateTitle(title, subtitle: String(localized: "Fotoğraflar taranıyor…"))
                 }
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
-        task.expirationHandler = { work.cancel() }
+        task.expirationHandler = {
+            // Süre doldu: hemen tamamlanır; sahiplik bırakılınca hazırlama (arka plandaysa) bir sonraki fotoğrafta durur.
+            run.stop()
+            work.cancel()
+            if run.claimCompletion() { task.setTaskCompleted(success: false) }
+            Task { @MainActor in PhotoLibrary.shared.cancelAlbumRequests() }
+        }
         await work.value
+        AlbumSync.shared.releaseBackground(tripID)
+        guard !run.stopRequested else { return }
+        if task.progress.totalUnitCount == 0 { task.progress.totalUnitCount = 1 }
         task.progress.completedUnitCount = task.progress.totalUnitCount
-        AlbumUploader.shared.kick()
-        task.setTaskCompleted(success: !work.isCancelled)
+        // Görev bitmeden fotoğraflar gönderilir ve yüklemeler iCloud kuyruğuna girer.
+        await CloudSync.shared.pushNow()
+        await AlbumUploader.shared.startPendingNow()
+        if run.claimCompletion() { task.setTaskCompleted(success: true) }
+    }
+}
+
+/// Bir arka plan görevinin tek seferlik tamamlanması ve durdurma isteği. Süre dolma bloğu herhangi bir iş
+/// parçacığından gelebileceği için kilitle korunur.
+private final class TaskRun: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: (completed: false, stopped: false))
+
+    var stopRequested: Bool { state.withLock { $0.stopped } }
+    func stop() { state.withLock { $0.stopped = true } }
+
+    /// Yalnızca ilk çağrı true döner; `setTaskCompleted` yalnızca o çağrıyla yapılır.
+    func claimCompletion() -> Bool {
+        state.withLock { state in
+            guard !state.completed else { return false }
+            state.completed = true
+            return true
+        }
     }
 }
