@@ -45,6 +45,7 @@ struct GezzyApp: App {
                 // Abonelik bitişi `Transaction.updates` ile gelmez; ön plana gelişte yeniden bakılır.
                 Task { await Entitlements.shared.refresh() }
                 Task { await RouteReporter.shared.run(store: store) }
+                Task { await PhotosExporter.shared.mirrorAll(store: store) }
             }
         }
     }

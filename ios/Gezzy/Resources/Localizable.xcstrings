@@ -10953,6 +10953,196 @@
           }
         }
       }
+    },
+    "Yeni albüm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New album"
+          }
+        }
+      }
+    },
+    "Albümlerin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your albums"
+          }
+        }
+      }
+    },
+    "Albüm bulunamadı. Sınırlı erişimde albümler listelenmeyebilir." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No albums found. With limited access, albums may not be listed."
+          }
+        }
+      }
+    },
+    "Adsız albüm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled album"
+          }
+        }
+      }
+    },
+    "Albüme ekle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to album"
+          }
+        }
+      }
+    },
+    "Albüm adı" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album name"
+          }
+        }
+      }
+    },
+    "Albüm oluşturulamadı. Ayarlar'dan Fotoğraflar erişimini kontrol et." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't create the album. Check Photos access in Settings."
+          }
+        }
+      }
+    },
+    "kaydedildi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "saved"
+          }
+        }
+      }
+    },
+    "albüme eklendi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "added to album"
+          }
+        }
+      }
+    },
+    "Kaydedilemedi. Ayarlar'dan Fotoğraflar erişimini aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't save. Turn on Photos access in Settings."
+          }
+        }
+      }
+    },
+    "Albüme eklenemedi. Ayarlar'dan Fotoğraflar erişimini aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't add to album. Turn on Photos access in Settings."
+          }
+        }
+      }
+    },
+    "%lld fotoğraf %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld photos %2$@"
+          }
+        }
+      }
+    },
+    "%lld fotoğraf %@, %lld fotoğraf aktarılamadı" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld photos %2$@, %3$lld couldn't be transferred"
+          }
+        }
+      }
+    },
+    "Fotoğraflar'da albüm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album in Photos"
+          }
+        }
+      }
+    },
+    "Seçimi bitir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done selecting"
+          }
+        }
+      }
+    },
+    "Tümünü Fotoğraflar'a kaydet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save all to Photos"
+          }
+        }
+      }
+    },
+    "Fotoğraflar'a kaydet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Photos"
+          }
+        }
+      }
+    },
+    "Albüme ekle…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to album…"
+          }
+        }
+      }
+    },
+    "%lld seçili" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selected"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
