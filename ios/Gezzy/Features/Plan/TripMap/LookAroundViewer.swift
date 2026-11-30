@@ -14,13 +14,15 @@ final class LookAroundViewer: MKLookAroundViewController {
             .first { $0.activationState == .foregroundActive }?.keyWindow
         guard var top = window?.rootViewController else { return false }
         while let next = top.presentedViewController { top = next }
-        // Çift dokunuş ya da kapanmakta olan ekran.
-        guard !(top is MKLookAroundViewController), !top.isBeingDismissed else { return false }
+        // Çift dokunuş, uyarı ya da açılmakta/kapanmakta olan ekran: UIKit sunumu sessizce reddederdi.
+        guard !(top is MKLookAroundViewController), !(top is UIAlertController),
+              !top.isBeingPresented, !top.isBeingDismissed else { return false }
         let viewer = LookAroundViewer(scene: scene)
         viewer.onClose = onClose
         viewer.modalPresentationStyle = .fullScreen
         top.present(viewer, animated: true)
-        return true
+        // Kabul edilen sunumda hemen dolar; reddedildiyse durum açık kalmaz. Eşzamanlı olduğu için kapanış bundan önce gelemez.
+        return viewer.presentingViewController != nil
     }
 
     override func viewDidDisappear(_ animated: Bool) {
