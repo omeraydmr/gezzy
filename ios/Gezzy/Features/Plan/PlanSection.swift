@@ -16,12 +16,12 @@ struct PlanSection: View {
     @State private var editingStop: Stop?
     /// Dokunulan durak: yol tarifi seçenekleri.
     @State private var directionsStop: Stop?
+    @AppStorage(StopDirections.modeKey) private var directionsMode = DirectionsMode.walking
     /// Sıralama modu: tutamaçtan tutup sürükleyerek sıra değiştirilir.
     @State private var isReordering = false
     @Environment(\.openURL) private var openURL
     @State private var dismissedHotelSuggestion: Set<Date> = []
     /// Sürükleme ipucunun gösterildiği açılış sayısı; 3'e ulaşınca ya da kullanıcı bir durak sürükleyince gizlenir.
-    @AppStorage(StopDirections.modeKey) private var directionsMode = DirectionsMode.walking
     @AppStorage("gezzy.hint.dragStops") private var dragHintViews = 0
     /// Bu açılışta ipucunun gösterilip gösterilmeyeceği; açılış başına bir kez karar verilir ve sayaç yalnızca o zaman artar.
     @MainActor private static var showsDragHintThisLaunch: Bool?
@@ -186,6 +186,12 @@ struct PlanSection: View {
                 .environment(\.tripTint, tint)
                 .environment(\.tripText, tintText)
         }
+        .fullScreenCover(isPresented: $isShowingMap) {
+            TripMapView(tripID: trip.id, day: plan.day)
+                .environment(\.tripPalette, palette)
+                .environment(\.tripTint, tint)
+                .environment(\.tripText, tintText)
+        }
         .sheet(item: $editingHours) { stop in
             OpeningHoursEditor(stop: stop) { hours in
                 store.update(trip.id) { trip in
@@ -199,23 +205,7 @@ struct PlanSection: View {
         }
         .sheet(item: $editingStop) { stop in
             StopDetailsSheet(stop: stop, center: trip.destination(on: stop.day).coordinate) { saved in
-                store.update(trip.id) { trip in
-                    // Yalnızca düzenlenen alanlar; arada gelen saat/konum/gün/sıra değişiklikleri ezilmesin.
-                    if let index = trip.stops.firstIndex(where: { $0.id == saved.id }) {
-                        trip.stops[index].name = saved.name
-                        trip.stops[index].kind = saved.kind
-                        trip.stops[index].startMinutes = saved.startMinutes
-                        trip.stops[index].durationMinutes = saved.durationMinutes
-                        trip.stops[index].note = saved.note
-                        if trip.stops[index].coordinate != saved.coordinate {
-                            trip.stops[index].coordinate = saved.coordinate
-                            trip.stops[index].address = saved.address
-                            // Yeni yerin saatleri yeniden aranır.
-                            trip.stops[index].openingHours = nil
-                            trip.stops[index].openingHoursLookedUp = nil
-                        }
-                    }
-                }
+                store.applyStopEdit(saved, in: trip.id)
             }
         }
         .task(id: trip.stops.filter { $0.coordinate != nil }.count) { await lookUpOpeningHours() }
@@ -544,11 +534,7 @@ struct PlanSection: View {
     /// Durağa gidildi işareti: ekipçe ortak, geri alınabilir.
     private func toggleDone(_ stop: Stop) {
         withAnimation(.spring(duration: 0.3)) {
-            store.update(trip.id) { trip in
-                if let index = trip.stops.firstIndex(where: { $0.id == stop.id }) {
-                    trip.stops[index].doneAt = trip.stops[index].doneAt == nil ? .now : nil
-                }
-            }
+            store.toggleStopDone(stop.id, in: trip.id)
         }
     }
 

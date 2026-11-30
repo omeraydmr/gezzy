@@ -484,3 +484,34 @@ struct ActivityEntry: Codable, Hashable, Identifiable {
     /// Değişikliği yapan kişi (eski kayıtlarda yok).
     var editor: String?
 }
+
+// MARK: - Stop actions
+
+extension TripStore {
+    /// Durak formundan gelen alanlar; arada gelen saat/konum/gün/sıra değişiklikleri ezilmez.
+    func applyStopEdit(_ saved: Stop, in tripID: UUID) {
+        update(tripID) { trip in
+            guard let index = trip.stops.firstIndex(where: { $0.id == saved.id }) else { return }
+            trip.stops[index].name = saved.name
+            trip.stops[index].kind = saved.kind
+            trip.stops[index].startMinutes = saved.startMinutes
+            trip.stops[index].durationMinutes = saved.durationMinutes
+            trip.stops[index].note = saved.note
+            if trip.stops[index].coordinate != saved.coordinate {
+                trip.stops[index].coordinate = saved.coordinate
+                trip.stops[index].address = saved.address
+                // Yeni yerin saatleri yeniden aranır.
+                trip.stops[index].openingHours = nil
+                trip.stops[index].openingHoursLookedUp = nil
+            }
+        }
+    }
+
+    /// Durağa gidildi işareti: ekipçe ortak, geri alınabilir.
+    func toggleStopDone(_ id: Stop.ID, in tripID: UUID) {
+        update(tripID) { trip in
+            guard let index = trip.stops.firstIndex(where: { $0.id == id }) else { return }
+            trip.stops[index].doneAt = trip.stops[index].doneAt == nil ? .now : nil
+        }
+    }
+}

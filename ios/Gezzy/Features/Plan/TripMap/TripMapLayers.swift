@@ -71,5 +71,6 @@ private struct AnchorBadge: View {
             .frame(width: 28, height: 28)
             .background(airport ? Accent.blue.base : Accent.green.base, in: Circle())
             .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+            .accessibilityLabel(anchor.name)
     }
 }
