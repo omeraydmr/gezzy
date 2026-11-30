@@ -8911,6 +8911,16 @@
         }
       }
     },
+    "Haritayı büyüt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand map"
+          }
+        }
+      }
+    },
     "Şimdi eşitle" : {
       "localizations" : {
         "en" : {

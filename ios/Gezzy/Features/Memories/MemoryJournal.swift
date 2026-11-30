@@ -107,7 +107,7 @@ struct MemoryJournal: View {
                 .annotationTitles(.hidden)
             }
         }
-        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .mapStyle(.quiet)
         // Gün ya da anlar değişince yeniden çerçevelenir.
         .task(id: framed.map { "\($0.latitude),\($0.longitude)" }) {
             camera = MapFraming.position(framed)
