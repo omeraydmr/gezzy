@@ -24,7 +24,7 @@ struct TripMapView: View {
     @State private var now = Date.now
     @State private var height: CGFloat = 0
     @State private var editing: Stop?
-    @State private var lookAround: LookAroundViewer.Item?
+    @State private var isShowingLookAround = false
     @State private var isAskingForSettings = false
     /// Düğmeye basıldı ama konum henüz gelmedi: ilk konumda oraya gidilir.
     @State private var goesToUser = false
@@ -54,7 +54,7 @@ struct TripMapView: View {
         let selected = content.pins.first { $0.id == selectedID }?.stop
         let offline = offlineImage
         // Konum yalnızca harita görünürken ve uygulama öndeyken; kayıtlı görüntü ya da sokak görünümü haritayı örtüyorsa gerekmez.
-        let usesLocation = isVisible && scenePhase != .background && offline == nil && lookAround == nil
+        let usesLocation = isVisible && scenePhase != .background && offline == nil && !isShowingLookAround
         return Group {
             if let offline {
                 ZoomableImage(image: offline)
@@ -98,6 +98,7 @@ struct TripMapView: View {
         .onAppear { isVisible = true }
         .onDisappear {
             isVisible = false
+            isShowingLookAround = false
             // Kapanan görünümde onChange çalışmayabilir.
             stopLocation()
         }
@@ -117,9 +118,6 @@ struct TripMapView: View {
             // İzin sorusu açıkken sayılmaz; konum bu sürede gelmezse istek düşer.
             try? await Task.sleep(for: .seconds(10))
             if !Task.isCancelled { goesToUser = false }
-        }
-        .fullScreenCover(item: $lookAround) { item in
-            LookAroundViewer(scene: item.scene) { lookAround = nil }
         }
         .sheet(item: $editing) { stop in
             StopDetailsSheet(stop: stop, center: trip.destination(on: stop.day).coordinate) { saved in
@@ -145,6 +143,11 @@ struct TripMapView: View {
     private func stopLocation() {
         goesToUser = false
         location?.deactivate()
+    }
+
+    private func showLookAround(_ scene: MKLookAroundScene) {
+        guard LookAroundViewer.present(scene, onClose: { isShowingLookAround = false }) else { return }
+        isShowingLookAround = true
     }
 
     private var isAuthorized: Bool { location?.isAuthorized ?? false }
@@ -311,7 +314,7 @@ struct TripMapView: View {
                             maxHeight: height > 0 ? height * 0.55 : .infinity,
                             onToggleDone: { store.toggleStopDone(selected.id, in: tripID) },
                             onEdit: { editing = selected },
-                            onLookAround: { lookAround = LookAroundViewer.Item(scene: $0) }, onClose: { selectedID = nil })
+                            onLookAround: showLookAround, onClose: { selectedID = nil })
             } else if let next = nextStop(trip) {
                 Button { selectedID = next.stop.id } label: { nextRow(next) }.buttonStyle(.plain)
             }

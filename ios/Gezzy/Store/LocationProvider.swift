@@ -8,10 +8,8 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
     private(set) var location: CLLocation?
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var isActive = false
-    @ObservationIgnored private var activatedAt = Date.distantPast
-    /// Bundan eski konum kullanılmaz (saniye).
-    private static let maxAge: TimeInterval = 60
-    private static let filter: CLLocationDistance = 20
+    /// Bundan eski konum kullanılmaz (saniye). Duran kullanıcıda CoreLocation yenisini göndermeyebilir.
+    private static let maxAge: TimeInterval = 300
 
     var isAuthorized: Bool { status == .authorizedWhenInUse || status == .authorizedAlways }
     var isDenied: Bool { status == .denied || status == .restricted }
@@ -21,14 +19,12 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        manager.distanceFilter = 20
     }
 
     /// Harita göründü: izin zaten varsa başlar, izin sormaz.
     func activate() {
         isActive = true
-        activatedAt = .now
-        // Önbellekteki eski konum yok sayılır; duran kullanıcıda yenisi mesafe süzgecine takılmasın.
-        manager.distanceFilter = kCLDistanceFilterNone
         status = manager.authorizationStatus
         startIfAllowed()
     }
@@ -60,9 +56,8 @@ final class LocationProvider: NSObject, CLLocationManagerDelegate {
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         MainActor.assumeIsolated {
-            guard isActive, let last = locations.last, last.timestamp >= activatedAt,
+            guard isActive, let last = locations.last,
                   -last.timestamp.timeIntervalSinceNow <= Self.maxAge else { return }
-            if location == nil { self.manager.distanceFilter = Self.filter }
             location = last
         }
     }

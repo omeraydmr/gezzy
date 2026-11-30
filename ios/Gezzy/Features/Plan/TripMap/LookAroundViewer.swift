@@ -1,82 +1,33 @@
 import MapKit
-import SwiftUI
+import UIKit
 
-/// Tam ekran sokak görünümü. SwiftUI'ın `lookAroundViewer`'ı kapandıktan sonra açan ekranı koyu stilde bırakıyor;
-/// burada denetleyici kendi kapağının içinde durur, stil değişikliği açan ekrana taşmaz.
-struct LookAroundViewer: View {
-    struct Item: Identifiable {
-        let id = UUID()
-        let scene: MKLookAroundScene
+/// Tam ekran sokak görünümü; UIKit ile açılır. SwiftUI'ın `lookAroundViewer`'ı kapandıktan sonra açan ekranı koyu
+/// stilde bırakıyor; gömülü denetleyici ise gezinilemeyen önizleme gösteriyor.
+final class LookAroundViewer: MKLookAroundViewController {
+    private var onClose: (() -> Void)?
+
+    /// Etkin pencerenin en üstünde açar; açılamazsa false döner ve `onClose` çağrılmaz.
+    @discardableResult
+    static func present(_ scene: MKLookAroundScene, onClose: @escaping () -> Void) -> Bool {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }?.keyWindow
+        guard var top = window?.rootViewController else { return false }
+        while let next = top.presentedViewController { top = next }
+        // Çift dokunuş ya da kapanmakta olan ekran.
+        guard !(top is MKLookAroundViewController), !top.isBeingDismissed else { return false }
+        let viewer = LookAroundViewer(scene: scene)
+        viewer.onClose = onClose
+        viewer.modalPresentationStyle = .fullScreen
+        top.present(viewer, animated: true)
+        return true
     }
 
-    let scene: MKLookAroundScene
-    let onClose: () -> Void
-
-    var body: some View {
-        Controller(scene: scene, onClose: onClose)
-            .ignoresSafeArea()
-            .background(Color.black.ignoresSafeArea())
-            .overlay(alignment: .topLeading) {
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(Color.ink)
-                        .frame(width: 44, height: 44)
-                        .background(.regularMaterial, in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(12)
-                .accessibilityLabel("Kapat")
-            }
-    }
-
-    private struct Controller: UIViewControllerRepresentable {
-        let scene: MKLookAroundScene
-        let onClose: () -> Void
-
-        func makeUIViewController(context: Context) -> Container {
-            Container(scene: scene, onClose: onClose)
-        }
-
-        func updateUIViewController(_ controller: Container, context: Context) {
-            controller.onClose = onClose
-        }
-    }
-
-    final class Container: UIViewController, MKLookAroundViewControllerDelegate {
-        var onClose: () -> Void
-        private let viewer: MKLookAroundViewController
-
-        init(scene: MKLookAroundScene, onClose: @escaping () -> Void) {
-            self.onClose = onClose
-            viewer = MKLookAroundViewController(scene: scene)
-            super.init(nibName: nil, bundle: nil)
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) kullanılmaz") }
-
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            viewer.delegate = self
-        // Sol üstte kapat düğmesi var.
-        viewer.badgePosition = .bottomTrailing
-            addChild(viewer)
-            viewer.view.frame = view.bounds
-            viewer.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            view.addSubview(viewer.view)
-            viewer.didMove(toParent: self)
-        }
-
-        override func viewDidDisappear(_ animated: Bool) {
-            super.viewDidDisappear(animated)
-            // Denetleyicinin kendi düğmesi kapağı kapattıysa durum eşitlenir; üstüne tam ekran açıldıysa kapanmaz.
-            if presentedViewController == nil { onClose() }
-        }
-
-        func lookAroundViewControllerDidDismissFullScreen(_ viewController: MKLookAroundViewController) {
-            onClose()
-        }
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // Kendi düğmesi ya da alttaki ekranın kapanması; üstüne başka ekran açıldıysa hâlâ açıktır.
+        guard presentedViewController == nil else { return }
+        onClose?()
+        onClose = nil
     }
 }
