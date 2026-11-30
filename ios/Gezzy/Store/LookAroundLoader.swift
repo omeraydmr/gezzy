@@ -13,8 +13,14 @@ final class LookAroundLoader {
         if let cached = cache[coordinate] { return cached }
         let request = MKLookAroundSceneRequest(coordinate: coordinate.clLocation)
         do {
-            let scene = try await request.scene
-            if !Task.isCancelled { cache.updateValue(scene, forKey: coordinate) }
+            let scene = try await withTaskCancellationHandler {
+                try await request.scene
+            } onCancel: {
+                Task { @MainActor in request.cancel() }
+            }
+            // İptal edilen istek "sahne yok" sayılmaz.
+            guard !Task.isCancelled else { return nil }
+            cache.updateValue(scene, forKey: coordinate)
             return scene
         } catch {
             return nil
@@ -30,7 +36,13 @@ final class LookAroundLoader {
         let options = MKLookAroundSnapshotter.Options()
         options.size = size
         options.traitCollection = UITraitCollection(displayScale: scale)
-        guard let snapshot = try? await MKLookAroundSnapshotter(scene: scene, options: options).snapshot else { return nil }
+        let snapshotter = MKLookAroundSnapshotter(scene: scene, options: options)
+        let result = try? await withTaskCancellationHandler {
+            try await snapshotter.snapshot
+        } onCancel: {
+            Task { @MainActor in snapshotter.cancel() }
+        }
+        guard let snapshot = result, !Task.isCancelled else { return nil }
         previews.setObject(snapshot.image, forKey: key)
         return snapshot.image
     }

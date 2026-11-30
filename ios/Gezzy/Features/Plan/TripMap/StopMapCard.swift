@@ -10,13 +10,13 @@ struct StopMapCard: View {
     let maxHeight: CGFloat
     let onToggleDone: () -> Void
     let onEdit: () -> Void
+    let onLookAround: (MKLookAroundScene) -> Void
     let onClose: () -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.tripText) private var tintText
     @AppStorage(StopDirections.modeKey) private var mode = DirectionsMode.walking
     /// Yüklenen sahne, küçük görüntüsü ve ait olduğu yer; kart başka durağa geçince eskisi gösterilmez.
     @State private var loaded: (at: Coordinate, scene: MKLookAroundScene, image: UIImage)?
-    @State private var isShowingLookAround = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.displayScale) private var displayScale
     /// Kart açılınca ya da başka durağa geçince VoiceOver ada gelir.
@@ -39,7 +39,6 @@ struct StopMapCard: View {
             try? await Task.sleep(for: .milliseconds(400))
             if !Task.isCancelled { isNameFocused = true }
         }
-        .lookAroundViewer(isPresented: $isShowingLookAround, initialScene: lookAround?.scene)
     }
 
     private var content: some View {
@@ -75,16 +74,22 @@ struct StopMapCard: View {
                 .foregroundStyle(Color.ink2)
                 .fixedSize(horizontal: false, vertical: true)
             if let address = stop.address {
-                Text(address).font(.caption).foregroundStyle(Color.ink2).lineLimit(1)
+                Text(address)
+                    .font(.caption)
+                    .foregroundStyle(Color.ink2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if let hours { HoursLabel(status: hours) }
+            if let hours {
+                HoursLabel(status: hours, lineLimit: nil).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
     @ViewBuilder
     private var thumbnail: some View {
         if let lookAround {
-            Button { isShowingLookAround = true } label: {
+            Button { onLookAround(lookAround.scene) } label: {
                 Image(uiImage: lookAround.image)
                     .resizable()
                     .scaledToFill()

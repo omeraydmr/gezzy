@@ -793,6 +793,8 @@ struct VerticalLine: Shape {
 /// Durağın açılış saatine göre kısa durum etiketi.
 struct HoursLabel: View {
     let status: OpeningHours.Status
+    /// Durak satırında tek satır; haritadaki kartta nil (kesilmez).
+    var lineLimit: Int? = 1
     /// Kesin çakışma rengi (kapalı; uçuş saatine yetişmiyor).
     static let conflictColor = Color(hex: 0xD64545)
 
@@ -800,7 +802,7 @@ struct HoursLabel: View {
         Label(text, systemImage: status.isWarning ? "exclamationmark.circle.fill" : "clock")
             .font(.system(.caption, weight: .semibold))
             .foregroundStyle(color)
-            .lineLimit(1)
+            .lineLimit(lineLimit)
     }
 
     private var color: Color {

@@ -24,6 +24,7 @@ struct TripMapView: View {
     @State private var now = Date.now
     @State private var height: CGFloat = 0
     @State private var editing: Stop?
+    @State private var lookAround: LookAroundViewer.Item?
     @State private var isAskingForSettings = false
     /// Düğmeye basıldı ama konum henüz gelmedi: ilk konumda oraya gidilir.
     @State private var goesToUser = false
@@ -52,8 +53,8 @@ struct TripMapView: View {
         let content = TripMapContent.make(trip: trip, selection: selection)
         let selected = content.pins.first { $0.id == selectedID }?.stop
         let offline = offlineImage
-        // Konum yalnızca harita görünürken ve uygulama öndeyken; kayıtlı görüntü haritayı örtüyorsa gerekmez.
-        let usesLocation = isVisible && scenePhase != .background && offline == nil
+        // Konum yalnızca harita görünürken ve uygulama öndeyken; kayıtlı görüntü ya da sokak görünümü haritayı örtüyorsa gerekmez.
+        let usesLocation = isVisible && scenePhase != .background && offline == nil && lookAround == nil
         return Group {
             if let offline {
                 ZoomableImage(image: offline)
@@ -106,6 +107,19 @@ struct TripMapView: View {
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in now = .now }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { now = .now }
+        }
+        .onChange(of: camera.positionedByUser) { _, moved in
+            // Kullanıcı haritayı kaydırdı: geç gelen konum kamerayı geri çekmez.
+            if moved { goesToUser = false }
+        }
+        .task(id: goesToUser && isAuthorized) {
+            guard goesToUser && isAuthorized else { return }
+            // İzin sorusu açıkken sayılmaz; konum bu sürede gelmezse istek düşer.
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled { goesToUser = false }
+        }
+        .fullScreenCover(item: $lookAround) { item in
+            LookAroundViewer(scene: item.scene) { lookAround = nil }
         }
         .sheet(item: $editing) { stop in
             StopDetailsSheet(stop: stop, center: trip.destination(on: stop.day).coordinate) { saved in
@@ -214,6 +228,8 @@ struct TripMapView: View {
         } else if let current = location.location {
             center(current.coordinate)
         } else {
+            // Kamera aynı yere sabitlenir; sonraki kullanıcı hareketi `positionedByUser` ile anlaşılır.
+            if camera.positionedByUser, let visibleCamera { camera = .camera(visibleCamera) }
             goesToUser = true
             location.requestAccess()
         }
@@ -239,6 +255,9 @@ struct TripMapView: View {
                         .padding(.vertical, 4)
                     }
                     .onAppear { reader.scrollTo(selection, anchor: .center) }
+                    .onChange(of: selection) { _, new in
+                        withAnimation(.easeInOut(duration: 0.25)) { reader.scrollTo(new, anchor: .center) }
+                    }
                 }
             }
             .padding(.horizontal, 12)
@@ -272,7 +291,7 @@ struct TripMapView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityValue(isDimmed ? Text("Konumlu durak yok") : Text(""))
+        .accessibilityValue(isDimmed ? Text("Konumlu durak yok") : Text(verbatim: ""))
         .id(value)
     }
 
@@ -291,7 +310,8 @@ struct TripMapView: View {
                 StopMapCard(stop: selected, hours: trip.hoursStatus(of: selected), canEdit: store.canEdit(trip),
                             maxHeight: height > 0 ? height * 0.55 : .infinity,
                             onToggleDone: { store.toggleStopDone(selected.id, in: tripID) },
-                            onEdit: { editing = selected }, onClose: { selectedID = nil })
+                            onEdit: { editing = selected },
+                            onLookAround: { lookAround = LookAroundViewer.Item(scene: $0) }, onClose: { selectedID = nil })
             } else if let next = nextStop(trip) {
                 Button { selectedID = next.stop.id } label: { nextRow(next) }.buttonStyle(.plain)
             }
