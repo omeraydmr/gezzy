@@ -17,7 +17,12 @@ struct TripMapView: View {
     @State private var visibleCamera: MapCamera?
     /// Son çerçevelenen içerik; görünüm yeniden belirince kullanıcının kamerası bozulmaz.
     @State private var framed: FrameKey?
-    @State private var location = LocationProvider()
+    /// Harita ilk çalıştığında kurulur; her `init`'te yeni konum yöneticisi oluşmaz.
+    @State private var location: LocationProvider?
+    @State private var isVisible = false
+    /// Sıradaki durak hesabının günü; gün değişince yenilenir.
+    @State private var now = Date.now
+    @State private var height: CGFloat = 0
     @State private var editing: Stop?
     @State private var isAskingForSettings = false
     /// Düğmeye basıldı ama konum henüz gelmedi: ilk konumda oraya gidilir.
@@ -47,9 +52,15 @@ struct TripMapView: View {
         let content = TripMapContent.make(trip: trip, selection: selection)
         let selected = content.pins.first { $0.id == selectedID }?.stop
         let offline = offlineImage
+        // Konum yalnızca harita görünürken ve uygulama öndeyken; kayıtlı görüntü haritayı örtüyorsa gerekmez.
+        let usesLocation = isVisible && scenePhase != .background && offline == nil
         return Group {
             if let offline {
-                ZoomableImage(image: offline).ignoresSafeArea().background(Color.black)
+                ZoomableImage(image: offline)
+                    // Görüntü yalnızca kuruluşta alınır; gün değişince yeniden kurulur.
+                    .id(selection)
+                    .ignoresSafeArea()
+                    .background(Color.black)
             } else {
                 map(content, trip: trip)
             }
@@ -57,6 +68,11 @@ struct TripMapView: View {
         .safeAreaInset(edge: .top, spacing: 0) { topBar(trip, showsOfflineNote: !NetworkMonitor.shared.isOnline && offline == nil) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if offline == nil { bottom(content, selected: selected, trip: trip) }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .onChange(of: trip.days(), initial: true) { _, days in
+            // Seçili gün artık gezide değilse (tarih değişti) bütün gezi gösterilir.
+            if case .day(let day) = selection, !days.contains(day) { selection = .all }
         }
         .onChange(of: selection) { _, _ in
             selectedID = nil
@@ -69,27 +85,27 @@ struct TripMapView: View {
             goesToUser = false
             center(coordinate.clLocation)
         }
-        .onChange(of: location.location) { _, new in
+        .onChange(of: location?.location) { _, new in
             guard goesToUser, let new else { return }
             goesToUser = false
             center(new.coordinate)
         }
-        .onChange(of: location.isDenied) { _, denied in
+        .onChange(of: location?.isDenied ?? false) { _, denied in
             // İzin verilmedi: Ayarlar'dan sonra verilirse kamera kendiliğinden atlamaz.
             if denied { goesToUser = false }
         }
-        .onAppear { location.activate() }
+        .onAppear { isVisible = true }
         .onDisappear {
-            goesToUser = false
-            location.deactivate()
+            isVisible = false
+            // Kapanan görünümde onChange çalışmayabilir.
+            stopLocation()
         }
+        .onChange(of: usesLocation, initial: true) { _, uses in
+            if uses { startLocation() } else { stopLocation() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in now = .now }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                location.activate()
-            } else if phase == .background {
-                goesToUser = false
-                location.deactivate()
-            }
+            if phase == .active { now = .now }
         }
         .sheet(item: $editing) { stop in
             StopDetailsSheet(stop: stop, center: trip.destination(on: stop.day).coordinate) { saved in
@@ -104,14 +120,31 @@ struct TripMapView: View {
         }
     }
 
+    // MARK: Konum
+
+    private func startLocation() {
+        let provider = location ?? LocationProvider()
+        location = provider
+        provider.activate()
+    }
+
+    private func stopLocation() {
+        goesToUser = false
+        location?.deactivate()
+    }
+
+    private var isAuthorized: Bool { location?.isAuthorized ?? false }
+
     // MARK: Harita
 
     private func map(_ content: TripMapContent, trip: Trip) -> some View {
         Map(position: $camera, selection: $selectedID) {
             TripMapLayers(content: content, palette: palette, tint: tint, isAll: selection == .all, selectedID: selectedID)
             // İzin yokken eklenmez; harita açılışı izin istemez.
-            if location.isAuthorized { UserAnnotation() }
+            if isAuthorized { UserAnnotation() }
         }
+        // Konum noktası uygulamanın mürekkep rengini değil sistem mavisini alır; düğmelerimiz katmanın dışında.
+        .tint(Color.blue)
         .mapStyle(isSatellite ? .hybrid(elevation: .flat, pointsOfInterest: .excludingAll) : .quiet)
         .mapControls {
             MapCompass()
@@ -156,7 +189,7 @@ struct TripMapView: View {
             mapButton(isSatellite ? "map" : "globe.europe.africa", isSatellite ? "Standart harita" : "Uydu görünümü") {
                 isSatellite.toggle()
             }
-            mapButton(location.isAuthorized ? "location.fill" : "location", "Konumuma git", action: goToUser)
+            mapButton(isAuthorized ? "location.fill" : "location", "Konumuma git", action: goToUser)
         }
         .padding(.trailing, 12)
     }
@@ -175,6 +208,7 @@ struct TripMapView: View {
     }
 
     private func goToUser() {
+        guard let location else { return }
         if location.isDenied {
             isAskingForSettings = true
         } else if let current = location.location {
@@ -229,6 +263,7 @@ struct TripMapView: View {
                 .font(.system(.subheadline, weight: .semibold))
                 .foregroundStyle(isSelected ? Color.white : Color.ink)
                 .padding(.horizontal, 14)
+                .padding(.vertical, 8)
                 .frame(minHeight: 44)
                 .background {
                     if isSelected { Capsule().fill(tint) } else { Capsule().fill(.regularMaterial) }
@@ -237,6 +272,7 @@ struct TripMapView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(isDimmed ? Text("Konumlu durak yok") : Text(""))
         .id(value)
     }
 
@@ -253,6 +289,7 @@ struct TripMapView: View {
         VStack(spacing: 8) {
             if let selected {
                 StopMapCard(stop: selected, hours: trip.hoursStatus(of: selected), canEdit: store.canEdit(trip),
+                            maxHeight: height > 0 ? height * 0.55 : .infinity,
                             onToggleDone: { store.toggleStopDone(selected.id, in: tripID) },
                             onEdit: { editing = selected }, onClose: { selectedID = nil })
             } else if let next = nextStop(trip) {
@@ -273,8 +310,9 @@ struct TripMapView: View {
     }
 
     private func nextStop(_ trip: Trip) -> NextStop.Info? {
-        guard NextStop.isRelevant(selection: selection, today: .now, days: trip.days()), let here = location.location else { return nil }
-        return NextStop.info(stops: trip.stops(on: .now),
+        guard NextStop.isRelevant(selection: selection, today: now, days: trip.days()),
+              let here = location?.location else { return nil }
+        return NextStop.info(stops: trip.stops(on: now),
                              here: Coordinate(latitude: here.coordinate.latitude, longitude: here.coordinate.longitude),
                              accuracy: here.horizontalAccuracy)
     }
@@ -295,6 +333,7 @@ struct TripMapView: View {
             Image(systemName: "chevron.up").font(.caption.weight(.semibold)).foregroundStyle(Color.ink3)
         }
         .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .frame(minHeight: 56)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.tray, style: .continuous))
         .contentShape(Rectangle())

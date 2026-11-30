@@ -1,4 +1,5 @@
 import MapKit
+import UIKit
 import GezzyKit
 
 /// Durağın sokak görünümü; "sahne yok" sonucu da önbelleğe alınır, ağ hatası alınmaz.
@@ -18,5 +19,19 @@ final class LookAroundLoader {
         } catch {
             return nil
         }
+    }
+
+    private let previews = NSCache<NSString, UIImage>()
+
+    /// Sahnenin küçük durağan görüntüsü; üretilemezse nil (sonraki açılışta yeniden denenir).
+    func preview(of scene: MKLookAroundScene, at coordinate: Coordinate, size: CGSize, scale: CGFloat) async -> UIImage? {
+        let key = "\(coordinate.latitude),\(coordinate.longitude),\(size.width)x\(size.height)@\(scale)" as NSString
+        if let cached = previews.object(forKey: key) { return cached }
+        let options = MKLookAroundSnapshotter.Options()
+        options.size = size
+        options.traitCollection = UITraitCollection(displayScale: scale)
+        guard let snapshot = try? await MKLookAroundSnapshotter(scene: scene, options: options).snapshot else { return nil }
+        previews.setObject(snapshot.image, forKey: key)
+        return snapshot.image
     }
 }

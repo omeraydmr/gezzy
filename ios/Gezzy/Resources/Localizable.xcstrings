@@ -11647,6 +11647,16 @@
           }
         }
       }
+    },
+    "Konumlu durak yok" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No stops with a location"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
