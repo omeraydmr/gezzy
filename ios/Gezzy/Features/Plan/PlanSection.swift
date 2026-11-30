@@ -20,6 +20,7 @@ struct PlanSection: View {
     @Environment(\.openURL) private var openURL
     @State private var dismissedHotelSuggestion: Set<Date> = []
     /// Sürükleme ipucunun gösterildiği açılış sayısı; 3'e ulaşınca ya da kullanıcı bir durak sürükleyince gizlenir.
+    @AppStorage(StopDirections.modeKey) private var directionsMode = DirectionsMode.walking
     @AppStorage("gezzy.hint.dragStops") private var dragHintViews = 0
     /// Bu açılışta ipucunun gösterilip gösterilmeyeceği; açılış başına bir kez karar verilir ve sayaç yalnızca o zaman artar.
     @MainActor private static var showsDragHintThisLaunch: Bool?
@@ -560,8 +561,8 @@ struct PlanSection: View {
     private func run(_ action: StopActionsPopover.Action, for stop: Stop) {
         directionsStop = nil
         switch action {
-        case .appleMaps: StopDirections.openAppleMaps(stop)
-        case .googleMaps: if let url = StopDirections.googleMapsURL(stop) { openURL(url) }
+        case .appleMaps: StopDirections.openAppleMaps(stop, mode: directionsMode)
+        case .googleMaps: if let url = StopDirections.googleMapsURL(stop, mode: directionsMode) { openURL(url) }
         case .edit:
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(350))
@@ -1291,6 +1292,8 @@ struct StopActionsPopover: View {
 
             Divider()
             if stop.coordinate != nil {
+                DirectionsModePicker().padding(.horizontal, 16).padding(.vertical, 10)
+                Divider()
                 row(String(localized: "Apple Haritalar ile yol tarifi"), symbol: "map", action: .appleMaps)
                 Divider()
                 row(String(localized: "Google Haritalar ile yol tarifi"), symbol: "arrow.triangle.turn.up.right.diamond", action: .googleMaps)

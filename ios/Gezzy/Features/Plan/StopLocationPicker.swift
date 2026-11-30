@@ -214,25 +214,67 @@ struct MapPinPicker: View {
     }
 }
 
-/// Durağa yol tarifi: Apple Haritalar ya da Google Haritalar'da açar (yürüyüş).
+/// Durağa yol tarifi: Apple Haritalar ya da Google Haritalar'da açar.
 enum StopDirections {
-    static func openAppleMaps(_ stop: Stop) {
+    static let modeKey = "gezzy.directions.mode"
+
+    static func openAppleMaps(_ stop: Stop, mode: DirectionsMode) {
         guard let coordinate = stop.coordinate else { return }
         let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: coordinate.latitude,
                                                                                        longitude: coordinate.longitude)))
         item.name = stop.name
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: mode.appleValue])
     }
 
     /// Google Haritalar yüklüyse uygulamada, değilse tarayıcıda açılır (evrensel bağlantı).
-    static func googleMapsURL(_ stop: Stop) -> URL? {
+    static func googleMapsURL(_ stop: Stop, mode: DirectionsMode) -> URL? {
         guard let coordinate = stop.coordinate else { return nil }
         var components = URLComponents(string: "https://www.google.com/maps/dir/")
         components?.queryItems = [
             URLQueryItem(name: "api", value: "1"),
             URLQueryItem(name: "destination", value: "\(coordinate.latitude),\(coordinate.longitude)"),
-            URLQueryItem(name: "travelmode", value: "walking"),
+            URLQueryItem(name: "travelmode", value: mode.rawValue),
         ]
         return components?.url
+    }
+}
+
+extension DirectionsMode {
+    var title: String {
+        switch self {
+        case .walking: String(localized: "Yürüyüş")
+        case .transit: String(localized: "Toplu taşıma")
+        case .driving: String(localized: "Araba")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .walking: "figure.walk"
+        case .transit: "tram.fill"
+        case .driving: "car.fill"
+        }
+    }
+
+    fileprivate var appleValue: String {
+        switch self {
+        case .walking: MKLaunchOptionsDirectionsModeWalking
+        case .transit: MKLaunchOptionsDirectionsModeTransit
+        case .driving: MKLaunchOptionsDirectionsModeDriving
+        }
+    }
+}
+
+/// Yol tarifi aracı; son seçim cihazda hatırlanır.
+struct DirectionsModePicker: View {
+    @AppStorage(StopDirections.modeKey) private var mode = DirectionsMode.walking
+
+    var body: some View {
+        Picker("Araç", selection: $mode) {
+            ForEach(DirectionsMode.allCases, id: \.self) { mode in
+                Image(systemName: mode.symbol).accessibilityLabel(mode.title).tag(mode)
+            }
+        }
+        .pickerStyle(.segmented)
     }
 }
