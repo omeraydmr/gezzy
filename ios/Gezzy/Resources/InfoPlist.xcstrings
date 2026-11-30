@@ -73,6 +73,24 @@
         }
       }
     },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Privacy - Location When In Use Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uses your location to show where you are on the map and how far your next stop is; for example, that Nyhavn is an 8-minute walk away. Your location is not stored."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Haritada nerede olduğunu ve sıradaki durağına uzaklığını göstermek için konumunu kullanır; örneğin Nyhavn'a 8 dakika yürüme mesafesinde olduğunu gösterir. Konumun kaydedilmez."
+          }
+        }
+      }
+    },
     "NSPhotoLibraryAddUsageDescription" : {
       "comment" : "Privacy - Photo Library Additions Usage Description",
       "extractionState" : "extracted_with_value",
