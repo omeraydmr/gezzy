@@ -1,6 +1,6 @@
 # Gezi haritası: tam ekran, konum ve durak kartı — tasarım
 
-Tarih: 2026-11-30 · Durum: onay bekliyor
+Tarih: 2026-11-30 · Durum: onaylandı
 
 ## Sorun
 
