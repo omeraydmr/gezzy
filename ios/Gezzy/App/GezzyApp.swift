@@ -18,6 +18,9 @@ struct GezzyApp: App {
                 .environment(\.locale, AppFormat.locale)
                 .tint(Color.ink)
                 .task {
+                    #if DEBUG
+                    DemoSeed.installIfRequested(store: store)
+                    #endif
                     // Premium durumu diğer başlangıç işlerini bekletmeden yüklenir.
                     async let premiumLoaded: Void = Entitlements.shared.load()
                     // Kilitliyken (arka planda) açıldıysak seyahatler cihaz açılınca okunur; boş depoyla
