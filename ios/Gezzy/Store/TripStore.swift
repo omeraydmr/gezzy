@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import GezzyKit
+import UIKit
 
 /// Uygulama durumu. Şimdilik cihazda JSON olarak saklanır; ileride senkronize bir backend'e taşınacak.
 @MainActor
@@ -39,7 +40,15 @@ final class TripStore {
             manualStays = stays
         }
         load()
+        // Kilitliyken açıldıysak (arka plan görevi) dosya koruması kalkınca yeniden yüklenir.
+        protectedDataObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadIfNeeded() }
+        }
     }
+
+    @ObservationIgnored private var protectedDataObserver: NSObjectProtocol?
 
     nonisolated static var defaultFileURL: URL {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -185,6 +194,7 @@ final class TripStore {
     /// Cihazda tutulan fotoğraf tercihleri ve kart ayarları (fotoğraf kimlikleri) seyahatle birlikte silinir.
     private func removeLocalMemories(_ id: Trip.ID) {
         MemoryPrefs.shared.remove(trip: id)
+        AlbumMirrorPrefs.shared.remove(trip: id)
         ShareStudioStore.shared.remove(trip: id)
     }
 
@@ -338,19 +348,73 @@ final class TripStore {
 
     // MARK: Persistence
 
+    /// trips.json okunabildi mi (ya da hiç yok mu). `.unreadable` iken (cihaz kilitli, `.completeFileProtection`)
+    /// depo boş görünür ve diske hiçbir şey yazılmaz; yoksa boş liste kullanıcının seyahatlerinin üstüne yazılırdı.
+    @ObservationIgnored private(set) var loadState: StoreLoadState = .unreadable
+    /// Seyahatler diskten okundu (ya da dosya yok); eşitleme ve yazmalar yalnızca bu durumda yapılır.
+    var isLoaded: Bool { loadState.allowsWrites }
+    @ObservationIgnored private var loadWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Yüklenmemişken bellekte değişiklik oldu (normalde olmaz); yüklenince diskteki kopyayla birleştirilip yazılır.
+    @ObservationIgnored private var changedWhileUnloaded = false
+
+    /// Depo yüklenene kadar bekler (kilitli açılışta cihaz açılınca).
+    func waitUntilLoaded() async {
+        guard !isLoaded else { return }
+        await withCheckedContinuation { loadWaiters.append($0) }
+    }
+
+    /// Dosya korumalıyken okunamadıysa yeniden dener (koruma kalkınca ya da sahne öne gelince).
+    func reloadIfNeeded() {
+        guard !isLoaded else { return }
+        load()
+    }
+
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
-        do {
-            trips = try Self.decoder.decode([Trip].self, from: data)
-        } catch {
-            // Bozuk dosyayı silmek yerine kenara al; kullanıcı verisi kaybolmasın.
-            let backup = fileURL.deletingPathExtension().appendingPathExtension("corrupt.json")
-            try? FileManager.default.removeItem(at: backup)
-            try? FileManager.default.moveItem(at: fileURL, to: backup)
+        let data = try? Data(contentsOf: fileURL)
+        let state = StoreLoadState.classify(readSucceeded: data != nil,
+                                            fileExists: FileManager.default.fileExists(atPath: fileURL.path))
+        guard state.allowsWrites else {
+            loadState = .unreadable
+            return
         }
+        // Yüklenmeden önce bellekte biriken (olmaması gereken) seyahatler kaybolmasın: diskteki kopyayla birleştirilir.
+        let inMemory = trips
+        if let data {
+            do {
+                trips = try Self.decoder.decode([Trip].self, from: data)
+            } catch {
+                // Bozuk dosyayı silmek yerine kenara al; kullanıcı verisi kaybolmasın.
+                let backup = fileURL.deletingPathExtension().appendingPathExtension("corrupt.json")
+                try? FileManager.default.removeItem(at: backup)
+                try? FileManager.default.moveItem(at: fileURL, to: backup)
+            }
+        }
+        var merged = false
+        for trip in inMemory {
+            if let index = trips.firstIndex(where: { $0.id == trip.id }) {
+                let combined = trips[index].merged(with: trip)
+                if combined != trips[index] { trips[index] = combined; merged = true }
+            } else {
+                trips.append(trip)
+                merged = true
+            }
+        }
+        loadState = state
+        if merged || changedWhileUnloaded {
+            changedWhileUnloaded = false
+            save()
+        }
+        let waiters = loadWaiters
+        loadWaiters.removeAll()
+        waiters.forEach { $0.resume() }
     }
 
     private func save() {
+        // Yüklenmemiş (boş görünen) depo bildirimleri, widget'ı ya da dosyayı ezmesin.
+        guard isLoaded else {
+            changedWhileUnloaded = true
+            return
+        }
         NotificationScheduler.shared.tripsChanged(trips)
         WidgetBridge.shared.tripsChanged(trips)
         scheduleDiskWrite()
@@ -367,7 +431,7 @@ final class TripStore {
         writeTask?.cancel()
         writeTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, self.isLoaded else { return }
             let snapshot = trips
             let url = fileURL
             hasPendingWrite = false
@@ -377,6 +441,8 @@ final class TripStore {
 
     /// Uygulama arka plana geçerken bekleyen yazmayı hemen bitirir.
     func flush() {
+        // Okunamamış dosyanın üstüne boş liste yazılmaz.
+        guard isLoaded else { return }
         writeTask?.cancel()
         writeTask = nil
         if hasPendingWrite {
@@ -417,4 +483,35 @@ struct ActivityEntry: Codable, Hashable, Identifiable {
     var section: String?
     /// Değişikliği yapan kişi (eski kayıtlarda yok).
     var editor: String?
+}
+
+// MARK: - Stop actions
+
+extension TripStore {
+    /// Durak formundan gelen alanlar; arada gelen saat/konum/gün/sıra değişiklikleri ezilmez.
+    func applyStopEdit(_ saved: Stop, in tripID: UUID) {
+        update(tripID) { trip in
+            guard let index = trip.stops.firstIndex(where: { $0.id == saved.id }) else { return }
+            trip.stops[index].name = saved.name
+            trip.stops[index].kind = saved.kind
+            trip.stops[index].startMinutes = saved.startMinutes
+            trip.stops[index].durationMinutes = saved.durationMinutes
+            trip.stops[index].note = saved.note
+            if trip.stops[index].coordinate != saved.coordinate {
+                trip.stops[index].coordinate = saved.coordinate
+                trip.stops[index].address = saved.address
+                // Yeni yerin saatleri yeniden aranır.
+                trip.stops[index].openingHours = nil
+                trip.stops[index].openingHoursLookedUp = nil
+            }
+        }
+    }
+
+    /// Durağa gidildi işareti: ekipçe ortak, geri alınabilir.
+    func toggleStopDone(_ id: Stop.ID, in tripID: UUID) {
+        update(tripID) { trip in
+            guard let index = trip.stops.firstIndex(where: { $0.id == id }) else { return }
+            trip.stops[index].doneAt = trip.stops[index].doneAt == nil ? .now : nil
+        }
+    }
 }

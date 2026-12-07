@@ -797,32 +797,12 @@
         }
       }
     },
-    "Rotan hiç paylaşılmaz" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your route is never shared"
-          }
-        }
-      }
-    },
     "Satın alma tamamlanamadı" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Purchase couldn't be completed"
-          }
-        }
-      }
-    },
-    "Verini paylaşmadan Gezzy'yi destekle" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Support Gezzy without sharing your data"
           }
         }
       }
@@ -2686,6 +2666,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Address"
+          }
+        }
+      }
+    },
+    "Adsız durak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unnamed stop"
           }
         }
       }
@@ -8496,7 +8486,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose"
+            "value" : "Select"
           }
         }
       }
@@ -8917,6 +8907,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete"
+          }
+        }
+      }
+    },
+    "Haritayı büyüt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expand map"
           }
         }
       }
@@ -10472,42 +10472,22 @@
         }
       }
     },
-    "Rotanı başkalarına ilham yap" : {
+    "Rotan başkalarına ilham olur" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Let your route inspire others"
+            "value" : "Your route inspires others"
           }
         }
       }
     },
-    "Seyahat bitince — daha önce bitmiş seyahatlerin dahil — gittiğin yerler, sırası ve saatleri, kaç gece ve kaç kişi olduğun, harcama tutarların Gezzy'ye gider. Adın, otelin, uçuşun ve harcama başlıkların gitmez. Profil'den istediğin zaman değiştirebilirsin." : {
+    "Seyahat bitince — daha önce bitmiş seyahatlerin dahil — gittiğin yerler, sırası ve saatleri, kaç gece ve kaç kişi olduğun, harcama tutarların Gezzy'ye gider. Adın, otelin, uçuşun ve harcama başlıkların gitmez. Profil'den istediğin zaman kapatabilirsin." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When a trip ends — including trips you've already finished — the places you went, their order and times, how many nights and how many people you were, and your expense amounts go to Gezzy. Your name, hotel, flight and expense titles don't. You can change this anytime in Profile."
-          }
-        }
-      }
-    },
-    "Evet, paylaş" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yes, share"
-          }
-        }
-      }
-    },
-    "Hayır" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No"
+            "value" : "When a trip ends — including trips you've already finished — the places you went, their order and times, how many nights and how many people you were, and your expense amounts go to Gezzy. Your name, hotel, flight and expense titles don't. You can turn this off anytime in Profile."
           }
         }
       }
@@ -10518,16 +10498,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Share my route with Gezzy"
-          }
-        }
-      }
-    },
-    "Premium'da rotan paylaşılmaz." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "With Premium, your route is never shared."
           }
         }
       }
@@ -10930,6 +10900,760 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Couldn't accept the invitation: %@"
+          }
+        }
+      }
+    },
+    "İşaretsiz kartlar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No-watermark cards"
+          }
+        }
+      }
+    },
+    "Rotan anonim olarak Gezzy'ye gider; Profil'den kapatabilirsin." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your route is shared anonymously with Gezzy; you can turn this off in Profile."
+          }
+        }
+      }
+    },
+    "Yerler" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Places"
+          }
+        }
+      }
+    },
+    "Keşfettiklerin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your discoveries"
+          }
+        }
+      }
+    },
+    "Gidildi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visited"
+          }
+        }
+      }
+    },
+    "Keşif · %lld. gün" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discovery · day %lld"
+          }
+        }
+      }
+    },
+    "Yeni albüm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New album"
+          }
+        }
+      }
+    },
+    "Albümlerin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your albums"
+          }
+        }
+      }
+    },
+    "Adsız albüm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untitled album"
+          }
+        }
+      }
+    },
+    "Albüme ekle" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to album"
+          }
+        }
+      }
+    },
+    "Albüm adı" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album name"
+          }
+        }
+      }
+    },
+    "Fotoğraflar'da albüm" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album in Photos"
+          }
+        }
+      }
+    },
+    "Seçimi bitir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done selecting"
+          }
+        }
+      }
+    },
+    "Tümünü Fotoğraflar'a kaydet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save all to Photos"
+          }
+        }
+      }
+    },
+    "Fotoğraflar'a kaydet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Photos"
+          }
+        }
+      }
+    },
+    "Albüme ekle…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to album…"
+          }
+        }
+      }
+    },
+    "%lld seçili" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld selected"
+          }
+        }
+      }
+    },
+    "%lld fotoğraf kaydedildi" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo saved"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos saved"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld fotoğraf albüme eklendi" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo added to album"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos added to album"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld fotoğraf aktarılamadı" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo couldn't be transferred"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos couldn't be transferred"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Fotoğraflar erişimi kapalı. İzin vermek için Ayarlar'ı aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos access is off. Open Settings to allow it."
+          }
+        }
+      }
+    },
+    "Sınırlı fotoğraf erişiminde albümler kullanılamaz. Tam erişim için Ayarlar'ı aç; Kaydet yine çalışır." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Albums aren't available with limited photo access. Open Settings to allow full access; Save still works."
+          }
+        }
+      }
+    },
+    "Aktarılamadı. Lütfen tekrar dene." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't transfer. Please try again."
+          }
+        }
+      }
+    },
+    "Sınırlı fotoğraf erişiminde Fotoğraflar'da albüm kullanılamaz; aynalama kapatıldı. Tam erişim için Ayarlar'ı aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album in Photos isn't available with limited photo access, so it was turned off. Open Settings to allow full access."
+          }
+        }
+      }
+    },
+    "Fotoğraflar erişimi kapalı; aynalama kapatıldı. İzin vermek için Ayarlar'ı aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos access is off, so Album in Photos was turned off. Open Settings to allow it."
+          }
+        }
+      }
+    },
+    "Henüz albümün yok." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don't have any albums yet."
+          }
+        }
+      }
+    },
+    "Seçime ekler ya da seçimden çıkarır" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds to or removes from the selection"
+          }
+        }
+      }
+    },
+    "Ortak albüm yüklemeleri" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared album uploads"
+          }
+        }
+      }
+    },
+    "Ağ" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network"
+          }
+        }
+      }
+    },
+    "Kalite" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quality"
+          }
+        }
+      }
+    },
+    "Optimize: 2048 px JPEG, hızlı ve az yer kaplar. Orijinal: tam çözünürlük; iCloud alanını hızlı doldurur ve hücreselde çok veri harcar. Seçim yalnızca henüz yüklenmemiş fotoğrafları etkiler." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optimized: 2048 px JPEG, fast and compact. Original: full resolution; fills iCloud storage quickly and uses a lot of data on cellular. The choice only affects photos not yet uploaded."
+          }
+        }
+      }
+    },
+    "Varsayılan (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default (%@)"
+          }
+        }
+      }
+    },
+    "Bu gezide yükleme" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploads for this trip"
+          }
+        }
+      }
+    },
+    "Yalnızca Wi-Fi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi only"
+          }
+        }
+      }
+    },
+    "Wi-Fi ve hücresel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi and cellular"
+          }
+        }
+      }
+    },
+    "Optimize" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optimized"
+          }
+        }
+      }
+    },
+    "Orijinal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original"
+          }
+        }
+      }
+    },
+    "Ekran görüntüleri hariç; fotoğrafların özgün halleriyle iCloud'a yüklenir. İstediğin fotoğrafı sonra çıkarabilirsin." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshots are skipped; photos are uploaded to iCloud at original quality. You can remove any photo later."
+          }
+        }
+      }
+    },
+    "iCloud alanı dolu · %lld fotoğraf bekliyor" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iCloud storage full · %lld photo waiting"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "iCloud storage full · %lld photos waiting"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Orijinal kalite çok yer kaplar; Profil'den Optimize'a geçebilirsin." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original quality takes a lot of space; you can switch to Optimized in Profile."
+          }
+        }
+      }
+    },
+    "Bağlantı bekleniyor · %lld fotoğraf" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting for a connection · %lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting for a connection · %lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Wi-Fi bekleniyor · %lld fotoğraf" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting for Wi-Fi · %lld photo"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Waiting for Wi-Fi · %lld photos"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Ortak albüm hazırlanıyor" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing shared album"
+          }
+        }
+      }
+    },
+    "Fotoğraflar taranıyor…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finding photos…"
+          }
+        }
+      }
+    },
+    "%lld/%lld fotoğraf" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%#@photos@"
+          },
+          "substitutions" : {
+            "photos" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg photo"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg photos"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Yürüyüş" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Walking"
+          }
+        }
+      }
+    },
+    "Toplu taşıma" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transit"
+          }
+        }
+      }
+    },
+    "Araba" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Driving"
+          }
+        }
+      }
+    },
+    "Araç" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Travel mode"
+          }
+        }
+      }
+    },
+    "Sokak görünümü" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Street view"
+          }
+        }
+      }
+    },
+    "Standart harita" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard map"
+          }
+        }
+      }
+    },
+    "Uydu görünümü" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Satellite view"
+          }
+        }
+      }
+    },
+    "Konumuma git" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to my location"
+          }
+        }
+      }
+    },
+    "Konum izni kapalı" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location access is off"
+          }
+        }
+      }
+    },
+    "Haritada yerini görmek için Ayarlar'dan konum iznini aç." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on location access in Settings to see where you are on the map."
+          }
+        }
+      }
+    },
+    "Çevrimdışısın; harita eksik görünebilir" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You're offline; the map may be incomplete"
+          }
+        }
+      }
+    },
+    "Bu günde konumlu durak yok" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No stops with a location on this day"
+          }
+        }
+      }
+    },
+    "Bu gezide konumlu durak yok" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No stops with a location on this trip"
+          }
+        }
+      }
+    },
+    "Sıradaki: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next: %@"
+          }
+        }
+      }
+    },
+    "%@ · ≈ %lld dk" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · ≈ %lld min"
+          }
+        }
+      }
+    },
+    "%lld. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld. %@"
+          }
+        }
+      }
+    },
+    "Yol tarifi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Directions"
+          }
+        }
+      }
+    },
+    "Gidilmedi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not visited"
+          }
+        }
+      }
+    },
+    "Google Haritalar" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Google Maps"
+          }
+        }
+      }
+    },
+    "Ayarlar'ı aç" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        }
+      }
+    },
+    "Konumlu durak yok" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No stops with a location"
           }
         }
       }

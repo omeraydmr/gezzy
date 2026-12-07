@@ -30,6 +30,10 @@ targets:
         CKSharingSupported: true
         UIBackgroundModes:
           - remote-notification
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.omeraydemir.gezzy.album-sync
+          - com.omeraydemir.gezzy.album-prepare.*
         CFBundleURLTypes:
           - CFBundleURLName: com.omeraydemir.gezzy
             CFBundleURLSchemes:
@@ -74,6 +78,7 @@ targets:
           - iCloud.com.omeraydemir.gezzy
         com.apple.developer.icloud-services:
           - CloudKit
+        com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)$(CFBundleIdentifier)
         aps-environment: development
         com.apple.developer.devicecheck.appattest-environment: production
         com.apple.security.application-groups:
@@ -102,8 +107,9 @@ targets:
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         INFOPLIST_KEY_NSCameraUsageDescription: "Harcama makbuzlarının ve belgelerin fotoğrafını çekmek için kamerayı kullanır."
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Seyahatin uçuşlarını, otel giriş ve çıkışlarını ve saatli duraklarını Takvim'deki Gezzy takvimine ekler; tekrar aktarınca günceller."
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Seyahat tarihlerindeki fotoğraflarını anlara ayırıp haritada göstermek için fotoğraf arşivini okur; fotoğraflar cihazdan çıkmaz."
-        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Paylaşım kartını Fotoğraflar'a kaydetmek için."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Seyahat tarihlerindeki fotoğraflarını anlara ayırıp haritada göstermek ve ortak albümü Fotoğraflar'da bir albüme eklemek için fotoğraf arşivini kullanır."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Paylaşım kartını ve ortak albüm fotoğraflarını Fotoğraflar'a kaydetmek için."
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: "Haritada nerede olduğunu ve sıradaki durağına uzaklığını göstermek için konumunu kullanır; örneğin Nyhavn'a 8 dakika yürüme mesafesinde olduğunu gösterir. Konumun kaydedilmez."
         DEVELOPMENT_LANGUAGE: tr
         ENABLE_PREVIEWS: YES
         SWIFT_EMIT_LOC_STRINGS: YES

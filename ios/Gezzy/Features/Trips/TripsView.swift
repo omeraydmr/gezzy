@@ -26,21 +26,10 @@ struct TripsView: View {
     /// Silinen seyahatin bileti yırtılıp savrulur; animasyon bitince kayıt silinir.
     @State private var tearingID: Trip.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Rota paylaşımı mevcut / anketi atlayan kullanıcılara bir kez sorulur.
-    @AppStorage("gezzy.routeSharing.prompted") private var routeSharingPrompted = false
-    @State private var isAskingRouteSharing = false
-    @State private var paywallAfterRoutePrompt = false
-    @State private var isShowingSharingPaywall = false
     /// Oluşturulan seyahat sayacı; anahtar zinciri her çizimde okunmasın diye saklanır.
     @State private var tripsCreated: Int?
 
     enum Scope: Hashable { case upcoming, past }
-
-    private var shouldAskRouteSharing: Bool {
-        store.hasCompletedOnboarding && !isOnboarding && !routeSharingPrompted
-            && RouteReporter.shared.choice == nil && !entitlements.isPremium
-            && AppRouter.shared.pendingImport == nil && !isCreating && !isShowingProfile
-    }
 
     private var trips: [Trip] { scope == .upcoming ? store.upcoming : store.past }
     private var focusedIndex: Int { min(max(index, 0), max(trips.count - 1, 0)) }
@@ -59,7 +48,7 @@ struct TripsView: View {
                     TripDeck(
                         trips: trips,
                         index: Binding(get: { focusedIndex }, set: { index = $0 }),
-                        onOpen: { path.append(TripRoute(id: $0.id, section: preferredSection)) },
+                        onOpen: { path.append(TripRoute(id: $0.id)) },
                         onEdit: { editing = $0 },
                         onChangeCover: { coverTarget = $0.id },
                         onRemoveCover: { trip in withAnimation { store.removeCoverPhoto(for: trip.id) } },
@@ -159,30 +148,6 @@ struct TripsView: View {
             }
             // Oluşturma, silme ve eşitleme sayıyı değiştirir.
             .onChange(of: store.trips.count) { _, _ in refreshTripsCreated() }
-            .task {
-                // Açılıştaki diğer sunumlar otursun.
-                try? await Task.sleep(for: .seconds(1))
-                if shouldAskRouteSharing { isAskingRouteSharing = true }
-            }
-            .sheet(isPresented: $isAskingRouteSharing, onDismiss: {
-                // Aşağı kaydırılarak kapatılsa da bir daha sorulmaz.
-                routeSharingPrompted = true
-                if paywallAfterRoutePrompt {
-                    paywallAfterRoutePrompt = false
-                    isShowingSharingPaywall = true
-                }
-            }) {
-                RouteSharingPromptSheet { choice in
-                    RouteReporter.shared.setChoice(choice)
-                    routeSharingPrompted = true
-                    if choice == .yes {
-                        Task { await RouteReporter.shared.run(store: store) }
-                    } else {
-                        paywallAfterRoutePrompt = true
-                    }
-                }
-            }
-            .sheet(isPresented: $isShowingSharingPaywall) { PaywallSheet(reason: .dataSharingDeclined) }
             .onChange(of: store.hasCompletedOnboarding) { _, completed in
                 // Profilden "tanıtımı yeniden göster": önce profil sayfası kapansın.
                 guard !completed, !isOnboarding else { return }
@@ -309,11 +274,6 @@ struct TripsView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
-    }
-
-    /// Anketteki ilgiye göre seyahat açılınca ilk gelen sekme.
-    private var preferredSection: TripDetailView.TripSection {
-        TripDetailView.TripSection(rawValue: store.preferences.preferredSection) ?? .plan
     }
 
     /// Odaktaki seyahatin renginden gelen yumuşak ışık.

@@ -8,6 +8,7 @@ struct PlanSection: View {
 
     @State private var selectedDay: Date?
     @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var isShowingMap = false
     @State private var isAddingStop = false
     @State private var lastOrderBeforeOptimize: [Stop.ID: Int]?
     @State private var dropTarget: Stop.ID?
@@ -15,6 +16,7 @@ struct PlanSection: View {
     @State private var editingStop: Stop?
     /// Dokunulan durak: yol tarifi seçenekleri.
     @State private var directionsStop: Stop?
+    @AppStorage(StopDirections.modeKey) private var directionsMode = DirectionsMode.walking
     /// Sıralama modu: tutamaçtan tutup sürükleyerek sıra değiştirilir.
     @State private var isReordering = false
     @Environment(\.openURL) private var openURL
@@ -184,6 +186,12 @@ struct PlanSection: View {
                 .environment(\.tripTint, tint)
                 .environment(\.tripText, tintText)
         }
+        .fullScreenCover(isPresented: $isShowingMap) {
+            TripMapView(tripID: trip.id, day: plan.day)
+                .environment(\.tripPalette, palette)
+                .environment(\.tripTint, tint)
+                .environment(\.tripText, tintText)
+        }
         .sheet(item: $editingHours) { stop in
             OpeningHoursEditor(stop: stop) { hours in
                 store.update(trip.id) { trip in
@@ -197,23 +205,7 @@ struct PlanSection: View {
         }
         .sheet(item: $editingStop) { stop in
             StopDetailsSheet(stop: stop, center: trip.destination(on: stop.day).coordinate) { saved in
-                store.update(trip.id) { trip in
-                    // Yalnızca düzenlenen alanlar; arada gelen saat/konum/gün/sıra değişiklikleri ezilmesin.
-                    if let index = trip.stops.firstIndex(where: { $0.id == saved.id }) {
-                        trip.stops[index].name = saved.name
-                        trip.stops[index].kind = saved.kind
-                        trip.stops[index].startMinutes = saved.startMinutes
-                        trip.stops[index].durationMinutes = saved.durationMinutes
-                        trip.stops[index].note = saved.note
-                        if trip.stops[index].coordinate != saved.coordinate {
-                            trip.stops[index].coordinate = saved.coordinate
-                            trip.stops[index].address = saved.address
-                            // Yeni yerin saatleri yeniden aranır.
-                            trip.stops[index].openingHours = nil
-                            trip.stops[index].openingHoursLookedUp = nil
-                        }
-                    }
-                }
+                store.applyStopEdit(saved, in: trip.id)
             }
         }
         .task(id: trip.stops.filter { $0.coordinate != nil }.count) { await lookUpOpeningHours() }
@@ -422,67 +414,36 @@ struct PlanSection: View {
     // MARK: Map
 
     private func map(_ plan: DayPlan) -> some View {
-        let pinned = plan.stops.enumerated().compactMap { (index, stop) -> PinnedStop? in
-            guard let coordinate = stop.coordinate else { return nil }
-            return PinnedStop(stop: stop, number: index + 1,
-                              coordinate: CLLocationCoordinate2D(latitude: coordinate.latitude, longitude: coordinate.longitude))
+        let content = TripMapContent.make(trip: trip, selection: .day(plan.day))
+        return Map(position: $cameraPosition, interactionModes: []) {
+            TripMapLayers(content: content, palette: palette, tint: tint)
         }
-        func cl(_ c: Coordinate?) -> CLLocationCoordinate2D? {
-            c.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        }
-        let startCoordinate = cl(plan.start?.coordinate)
-        let endCoordinate = cl(plan.end?.coordinate)
-        var route: [CLLocationCoordinate2D] = []
-        if let startCoordinate { route.append(startCoordinate) }
-        route += pinned.map(\.coordinate)
-        if let endCoordinate { route.append(endCoordinate) }
-        // Başlangıç ve bitiş aynı otelse tek işaret.
-        var sameLodging = false
-        if case .lodging(let a)? = plan.start, case .lodging(let b)? = plan.end { sameLodging = a.id == b.id }
-        return Map(position: $cameraPosition) {
-            MapPolyline(coordinates: route)
-                .stroke(tint, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.5, 8]))
-            if let anchor = plan.start, let startCoordinate {
-                anchorAnnotation(anchor, at: startCoordinate)
-            }
-            if let anchor = plan.end, let endCoordinate, !sameLodging {
-                anchorAnnotation(anchor, at: endCoordinate)
-            }
-            ForEach(pinned) { item in
-                Annotation(item.stop.name, coordinate: item.coordinate, anchor: .bottom) {
-                    NumberedPin(number: item.number, color: item.stop.isDone ? Color.ink3 : palette.pin(item.number - 1), size: 28)
-                }
-            }
-        }
-        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .mapStyle(.quiet)
         // Gün ya da duraklar değişince yeniden çerçevelenir; tek durakta da semt görünür.
-        .task(id: route.map { "\($0.latitude),\($0.longitude)" }) {
-            cameraPosition = MapFraming.position(route)
-        }
+        .task(id: content.framing) { cameraPosition = MapFraming.position(content.framing.map(\.clLocation)) }
+        // Önizleme: parmak sayfayı kaydırır, dokunuş tam ekranı açar.
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
         .frame(height: 240)
         .clipShape(RoundedRectangle(cornerRadius: Radius.tray, style: .continuous))
+        .overlay {
+            Button { isShowingMap = true } label: {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .overlay(alignment: .topTrailing) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(Color.ink)
+                            .frame(width: 32, height: 32)
+                            .background(.regularMaterial, in: Circle())
+                            .padding(10)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Haritayı büyüt")
+        }
         // Gölge haritanın kendisinden değil zemin şeklinden: canlı harita katmana birleştirilmez.
         .cardBackground(Color.tray, in: RoundedRectangle(cornerRadius: Radius.tray, style: .continuous))
-    }
-
-    @MapContentBuilder
-    private func anchorAnnotation(_ anchor: DayAnchor, at coordinate: CLLocationCoordinate2D) -> some MapContent {
-        let airport: Bool = { if case .airport = anchor { true } else { false } }()
-        Annotation(anchor.name, coordinate: coordinate, anchor: .center) {
-            Image(systemName: airport ? "airplane" : "bed.double.fill")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
-                .background(airport ? Accent.blue.base : Accent.green.base, in: Circle())
-                .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-        }
-    }
-
-    private struct PinnedStop: Identifiable {
-        let stop: Stop
-        let number: Int
-        let coordinate: CLLocationCoordinate2D
-        var id: Stop.ID { stop.id }
     }
 
     // MARK: Actions
@@ -560,8 +521,8 @@ struct PlanSection: View {
     private func run(_ action: StopActionsPopover.Action, for stop: Stop) {
         directionsStop = nil
         switch action {
-        case .appleMaps: StopDirections.openAppleMaps(stop)
-        case .googleMaps: if let url = StopDirections.googleMapsURL(stop) { openURL(url) }
+        case .appleMaps: StopDirections.openAppleMaps(stop, mode: directionsMode)
+        case .googleMaps: if let url = StopDirections.googleMapsURL(stop, mode: directionsMode) { openURL(url) }
         case .edit:
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(350))
@@ -573,11 +534,7 @@ struct PlanSection: View {
     /// Durağa gidildi işareti: ekipçe ortak, geri alınabilir.
     private func toggleDone(_ stop: Stop) {
         withAnimation(.spring(duration: 0.3)) {
-            store.update(trip.id) { trip in
-                if let index = trip.stops.firstIndex(where: { $0.id == stop.id }) {
-                    trip.stops[index].doneAt = trip.stops[index].doneAt == nil ? .now : nil
-                }
-            }
+            store.toggleStopDone(stop.id, in: trip.id)
         }
     }
 
@@ -836,6 +793,8 @@ struct VerticalLine: Shape {
 /// Durağın açılış saatine göre kısa durum etiketi.
 struct HoursLabel: View {
     let status: OpeningHours.Status
+    /// Durak satırında tek satır; haritadaki kartta nil (kesilmez).
+    var lineLimit: Int? = 1
     /// Kesin çakışma rengi (kapalı; uçuş saatine yetişmiyor).
     static let conflictColor = Color(hex: 0xD64545)
 
@@ -843,7 +802,7 @@ struct HoursLabel: View {
         Label(text, systemImage: status.isWarning ? "exclamationmark.circle.fill" : "clock")
             .font(.system(.caption, weight: .semibold))
             .foregroundStyle(color)
-            .lineLimit(1)
+            .lineLimit(lineLimit)
     }
 
     private var color: Color {
@@ -1291,6 +1250,8 @@ struct StopActionsPopover: View {
 
             Divider()
             if stop.coordinate != nil {
+                DirectionsModePicker().padding(.horizontal, 16).padding(.vertical, 10)
+                Divider()
                 row(String(localized: "Apple Haritalar ile yol tarifi"), symbol: "map", action: .appleMaps)
                 Divider()
                 row(String(localized: "Google Haritalar ile yol tarifi"), symbol: "arrow.triangle.turn.up.right.diamond", action: .googleMaps)

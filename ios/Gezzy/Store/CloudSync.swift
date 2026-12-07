@@ -48,6 +48,18 @@ final class CloudSync {
     /// Son uygulanan rol → izin eşlemesi; aynıysa paylaşım kaydı yeniden okunmaz.
     @ObservationIgnored private var appliedPermissions: [UUID: [String: ShareAccess]] = [:]
 
+    /// Bu oturumda en az bir çekme başarıyla bitti mi; bitmeden paylaşılan bölgeler (`sharedZones`) bilinmez.
+    @ObservationIgnored private(set) var hasPulled = false
+    /// `start(with:)` bu oturumda çağrıldı mı; arka plan görevi sahne açılmadan başlatırsa çift başlatmayı önler.
+    @ObservationIgnored private(set) var hasStarted = false
+
+    /// Albüm dosyası bu seyahate güvenle yüklenebilir mi: iCloud hazır, bölgeler çözülmüş,
+    /// katıldığımız seyahatin paylaşılan bölgesi biliniyor ve yazma yetkimiz var.
+    func canUploadAlbum(to tripID: UUID) -> Bool {
+        guard isAvailable, hasPulled, myAccess[tripID] != .readOnly else { return false }
+        return !sharedWithMe.contains(tripID) || sharedZones[tripID] != nil
+    }
+
     var isAvailable: Bool {
         switch status {
         case .syncing, .synced, .failed: true
@@ -61,13 +73,48 @@ final class CloudSync {
     /// Seyahat → paylaşılan veritabanındaki bölgesi (bizim olmayanlar için).
     private var sharedZones: [UUID: CKRecordZone.ID] = [:]
 
-    private var container: CKContainer { CloudConfig.container }
+    var container: CKContainer { CloudConfig.container }
     private let zoneID = CKRecordZone.ID(zoneName: "Trips", ownerName: CKCurrentUserDefaultName)
     private static let recordType = "Trip"
 
     // MARK: Lifecycle
 
+    /// Süren başlatma; arka plan görevi ile sahne (ya da tanıtım) aynı anda başlatırsa ikincisi onu bekler.
+    @ObservationIgnored private var starting: Task<Void, Never>?
+
+    /// Depo diskten yüklenmemişse (cihaz kilitliyken açılış) başlatılmaz: boş görünen depoya çekme yapılırsa
+    /// buluttaki kopyalar yerel-yalnız seyahatlerin yerini alırdı. Yüklenince çağıran yeniden dener.
     func start(with store: TripStore) async {
+        guard store.isLoaded else { return }
+        if let starting {
+            await starting.value
+            return
+        }
+        let task = Task { await performStart(with: store) }
+        starting = task
+        await task.value
+        starting = nil
+    }
+
+    /// Daha önce (ör. arka plan görevinde) başarıyla başlatıldıysa yalnızca yeni değişiklikleri çeker; yoksa başlatır.
+    /// Böylece sahne açılışı tüm seyahatleri yeniden çekip yeniden göndermez.
+    func startOrRefresh(with store: TripStore) async {
+        if hasStarted, starting == nil, isAvailable, self.store === store {
+            await refresh()
+        } else {
+            await start(with: store)
+        }
+    }
+
+    /// Bekleyen değişiklikleri beklemeden gönderir (arka plan görevi bitmeden önce).
+    func pushNow() async {
+        pushTask?.cancel()
+        pushTask = nil
+        await push()
+    }
+
+    private func performStart(with store: TripStore) async {
+        hasStarted = true
         self.store = store
         do {
             let account = try await container.accountStatus()
@@ -147,7 +194,8 @@ final class CloudSync {
     // MARK: Pull
 
     private func pull(notifyChanges: Bool = false) async {
-        guard let store else { return }
+        // Yüklenmemiş depoya birleştirme yapılmaz (bkz. `start`).
+        guard let store, store.isLoaded else { return }
         status = .syncing
         do {
             var needsPush: Set<UUID> = []
@@ -204,6 +252,9 @@ final class CloudSync {
                 if let trip = store.trip(tripID) { await applyPermissions(of: trip, to: ownShares[tripID]) }
             }
             status = .synced(.now)
+            hasPulled = true
+            // Bölgeler ve yetkiler artık biliniyor: bekleyen albüm yüklemeleri yeniden değerlendirilir.
+            AlbumUploader.shared.kick()
             if !needsPush.isEmpty {
                 pending.formUnion(needsPush)
                 schedulePush(after: .milliseconds(300))
@@ -268,7 +319,7 @@ final class CloudSync {
     }
 
     private func push() async {
-        guard let store, !pending.isEmpty else { return }
+        guard let store, store.isLoaded, !pending.isEmpty else { return }
         let ids = pending
         pending.removeAll()
         status = .syncing
@@ -276,6 +327,7 @@ final class CloudSync {
             guard let trip = store.trip(id) else { continue }
             do {
                 try await save(trip)
+                AlbumUploader.shared.tripSaved(id)
                 if sharedByMe.contains(id) { await applyPermissions(of: trip) }
             } catch let error as CKError where error.code == .permissionFailure {
                 // Sahip yetkimizi "sadece görür" yaptı: değişiklik sunucuya yazılamaz, tekrar denenmez.
@@ -327,13 +379,8 @@ final class CloudSync {
             guard let url = CoverImageStore.documents.fileURL(named: document.fileName) else { return nil }
             return UploadFile(kind: "document", name: document.fileName, url: url)
         }
-        // Ortak albüm: yalnızca bu kişinin kendi fotoğrafları yüklenir (başkalarınınki onların cihazından gelir).
-        let me = store?.me.id
-        let albumFiles: [UploadFile] = (trip.albumPhotos ?? []).filter { $0.ownerID == me }.compactMap { photo -> UploadFile? in
-            guard let url = CoverImageStore.album.fileURL(named: photo.fileName) else { return nil }
-            return UploadFile(kind: "album", name: photo.fileName, url: url)
-        }
-        let files = receiptFiles + documentFiles + albumFiles
+        // Ortak albüm dosyaları ağ politikasıyla ayrı yüklenir (AlbumUploader); burada yalnızca silinenler temizlenir.
+        let files = receiptFiles + documentFiles
         // Bu cihazın yüklediği ama artık hiçbir albümde olmayan fotoğrafların kayıtları silinir.
         // Yalnızca kendi yüklediklerine bakılır: ekipten yeni gelen ve seyahat kaydı henüz birleşmemiş
         // bir fotoğraf yanlışlıkla silinmesin.
@@ -358,9 +405,6 @@ final class CloudSync {
         for photo in photoRecords {
             if case .success? = results[photo.recordID] {
                 uploadedPhotos.insert(photo.recordID.recordName)
-                if photo["kind"] as? String == "album", let name = photo["name"] as? String {
-                    ownAlbumUploads[trip.id.uuidString, default: []].append(name)
-                }
             }
         }
         for (recordID, result) in deleteResults {
@@ -534,6 +578,18 @@ final class CloudSync {
         didSet { UserDefaults.standard.set(Array(uploadedPhotos), forKey: Self.uploadedKey) }
     }
 
+    var uploadedRecordNames: Set<String> { uploadedPhotos }
+
+    /// AlbumUploader başarılı yüklemeyi bildirir.
+    func markAlbumUploaded(_ fileName: String, tripID: UUID) {
+        uploadedPhotos.insert(AlbumUploadQueue.recordName(for: fileName))
+        if !ownAlbumUploads[tripID.uuidString, default: []].contains(fileName) {
+            ownAlbumUploads[tripID.uuidString, default: []].append(fileName)
+        }
+    }
+
+    func isUploaded(_ recordName: String) -> Bool { uploadedPhotos.contains(recordName) }
+
     private func importPhoto(_ record: CKRecord) {
         guard let name = record["name"] as? String, let asset = record["asset"] as? CKAsset, let url = asset.fileURL else { return }
         let kind = record["kind"] as? String ?? "receipt"
@@ -548,11 +604,11 @@ final class CloudSync {
 
     // MARK: Helpers
 
-    private func database(for tripID: UUID) -> CKDatabase {
+    func database(for tripID: UUID) -> CKDatabase {
         sharedZones[tripID] == nil ? container.privateCloudDatabase : container.sharedCloudDatabase
     }
 
-    private func recordID(for tripID: UUID) -> CKRecord.ID {
+    func recordID(for tripID: UUID) -> CKRecord.ID {
         CKRecord.ID(recordName: tripID.uuidString, zoneID: sharedZones[tripID] ?? zoneID)
     }
 

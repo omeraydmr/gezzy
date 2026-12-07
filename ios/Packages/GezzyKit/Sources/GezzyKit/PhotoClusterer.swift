@@ -23,6 +23,8 @@ public enum PhotoClusterer {
         public var center: Coordinate?
         /// Eşleşen durağın adı (yakınında durak yoksa nil).
         public var stopName: String?
+        /// Eşleşen durağın kimliği (yer kartları için).
+        public var stopID: UUID? = nil
         public var id: String { photoIDs.first ?? "\(start.timeIntervalSince1970)" }
         public var count: Int { photoIDs.count }
     }
@@ -77,6 +79,7 @@ public enum PhotoClusterer {
             }
             if let nearest, let coordinate = nearest.coordinate, Geo.distance(coordinate, center) <= radius {
                 labeled.stopName = nearest.name
+                labeled.stopID = nearest.id
             }
             return labeled
         }

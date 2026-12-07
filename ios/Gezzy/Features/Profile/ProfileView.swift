@@ -22,6 +22,7 @@ struct ProfileView: View {
                     meCard
                     countriesCard(visited)
                     premiumCard
+                    uploadCard
                     privacyCard
                     Button {
                         store.restartOnboarding()
@@ -102,34 +103,44 @@ struct ProfileView: View {
         .tray()
     }
 
-    /// Gizlilik: rota raporu izni. Premium'da rota hiç paylaşılmaz.
+    /// Ortak albüm yüklemeleri: ağ ve kalite.
+    private var uploadCard: some View {
+        @Bindable var settings = UploadSettings.shared
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("Ortak albüm yüklemeleri").font(.tCaption).foregroundStyle(Color.ink2)
+            Picker("Ağ", selection: $settings.network) {
+                ForEach(UploadNetwork.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Picker("Kalite", selection: $settings.quality) {
+                ForEach(UploadQuality.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Text("Optimize: 2048 px JPEG, hızlı ve az yer kaplar. Orijinal: tam çözünürlük; iCloud alanını hızlı doldurur ve hücreselde çok veri harcar. Seçim yalnızca henüz yüklenmemiş fotoğrafları etkiler.")
+                .font(.caption).foregroundStyle(Color.ink2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .tray()
+    }
+
+    /// Gizlilik: rota raporu. Varsayılan açık; kapatılabilir.
     private var privacyCard: some View {
         let reporter = RouteReporter.shared
-        let isPremium = entitlements.isPremium
         return VStack(alignment: .leading, spacing: 10) {
             Text("Gizlilik").font(.tCaption).foregroundStyle(Color.ink2)
             Toggle(isOn: Binding(
-                get: { !isPremium && reporter.choice == .yes },
+                get: { reporter.isEnabled },
                 set: { isOn in
                     reporter.setChoice(isOn ? .yes : .no)
-                    if isOn {
-                        Task { await reporter.run(store: store) }
-                    }
+                    if isOn { Task { await reporter.run(store: store) } }
                 })) {
                 Text("Rotamı Gezzy ile paylaş").font(.tBodyStrong).foregroundStyle(Color.ink)
             }
             .tint(Color.success)
-            .disabled(isPremium)
-            Group {
-                if isPremium {
-                    Text("Premium'da rotan paylaşılmaz.")
-                } else {
-                    Text(RouteSharingPrompt.explanation)
-                }
-            }
-            .font(.caption)
-            .foregroundStyle(Color.ink2)
-            .fixedSize(horizontal: false, vertical: true)
+            Text(RouteReporter.explanation)
+                .font(.caption)
+                .foregroundStyle(Color.ink2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .tray()
     }

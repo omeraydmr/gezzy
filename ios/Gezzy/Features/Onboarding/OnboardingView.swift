@@ -8,7 +8,6 @@ import GezzyKit
 /// Ekip paylaşımı ve eşitleme iCloud üzerinden yürür.
 struct OnboardingView: View {
     @Environment(TripStore.self) private var store
-    @Environment(Entitlements.self) private var entitlements
     /// Bitince ilk seyahati planlamak istendiyse true.
     let onFinish: (_ planFirstTrip: Bool) -> Void
 
@@ -17,16 +16,21 @@ struct OnboardingView: View {
     }
 
     @State private var step: Step = .welcome
+    @State private var surveyPage: SurveyPage = .companion
+    /// Geçiş yönü: ileri giderken yeni sayfa sağdan, geri giderken soldan gelir.
+    @State private var isForward = true
+    /// Tek seçimli soruda seçimden sonra bekleyen otomatik geçiş; başka seçim yapılırsa iptal edilir.
+    @State private var autoAdvance: Task<Void, Never>?
+    /// "Hazırsın" adımına her gelişte konfeti patlar.
+    @State private var confettiShots = 0
     @State private var profile: Member
     @State private var name: String
     @State private var hasPassport: Bool
     @State private var preferences: TravelPreferences
     @State private var cloudStatus: CloudStatus = .checking
     @State private var cloudUserID: String?
-    /// Rota paylaşım cevabı; "Devam" ile kaydedilir. Önceden seçili değil.
-    @State private var routeChoice: RouteReporter.Choice? = RouteReporter.shared.choice
-    @State private var isShowingPaywall = false
     @FocusState private var isNameFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum CloudStatus: Equatable {
         case checking, available, noAccount, restricted, unknown
@@ -49,28 +53,25 @@ struct OnboardingView: View {
                     switch step {
                     case .welcome: welcome
                     case .profile: profileStep
-                    case .survey: survey
+                    case .survey: survey.id(surveyPage)
                     case .cloud: cloud
                     case .done: done
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
-                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
-                                        removal: .move(edge: .leading).combined(with: .opacity)))
+                .transition(pageTransition)
                 .id(step)
             }
             .scrollDismissesKeyboard(.interactively)
+            .simultaneousGesture(swipe)
             footer
         }
-        .background(TintGlow(tint: Accent.blue.base, offsetY: -260))
+        .background(AmbientLight(tint: ambientTint.base, secondary: ambientSecondary.base))
+        .overlay { ConfettiBurst(trigger: confettiShots).ignoresSafeArea() }
+        .sensoryFeedback(.success, trigger: confettiShots)
         .task { await checkCloud() }
         .interactiveDismissDisabled()
-        .sheet(isPresented: $isShowingPaywall) { PaywallSheet(reason: .dataSharingDeclined) }
-        .onChange(of: routeChoice) { _, choice in
-            // "Hayır" seçildiği anda paywall; kapanınca ankette kalınır.
-            if choice == .no { isShowingPaywall = true }
-        }
     }
 
     // MARK: Çerçeve
@@ -79,7 +80,7 @@ struct OnboardingView: View {
         HStack(spacing: 12) {
             if step != .welcome && step != .done {
                 Button {
-                    go(Step(rawValue: step.rawValue - 1) ?? .welcome)
+                    goBack()
                 } label: {
                     Image(systemName: "chevron.left")
                 }
@@ -89,15 +90,24 @@ struct OnboardingView: View {
                 Color.clear.frame(width: 40, height: 40)
             }
             Spacer()
-            HStack(spacing: 6) {
-                ForEach(Step.allCases, id: \.self) { item in
-                    Capsule()
-                        .fill(item.rawValue <= step.rawValue ? Color.ink : Color.ink3.opacity(0.4))
-                        .frame(width: item == step ? 22 : 7, height: 7)
+            Group {
+                if step == .survey {
+                    SurveyProgressTrack(fraction: surveyFraction)
+                        .accessibilityElement()
+                        .accessibilityLabel("Anket, soru \(surveyIndex + 1) / \(surveyPages.count)")
+                } else {
+                    HStack(spacing: 6) {
+                        ForEach(Step.allCases, id: \.self) { item in
+                            Capsule()
+                                .fill(item.rawValue <= step.rawValue ? Color.ink : Color.ink3.opacity(0.4))
+                                .frame(width: item == step ? 22 : 7, height: 7)
+                        }
+                    }
+                    .accessibilityElement()
+                    .accessibilityLabel("Adım \(step.rawValue + 1) / \(Step.allCases.count)")
                 }
             }
-            .accessibilityElement()
-            .accessibilityLabel("Adım \(step.rawValue + 1) / \(Step.allCases.count)")
+            .transition(.opacity.combined(with: .scale(scale: 0.9)))
             Spacer()
             Color.clear.frame(width: 40, height: 40)
         }
@@ -109,28 +119,37 @@ struct OnboardingView: View {
         VStack(spacing: 10) {
             switch step {
             case .welcome:
-                Button("Başlayalım") { go(.profile) }.buttonStyle(.primary)
+                Button("Başlayalım") { go(.profile) }
+                    .buttonStyle(.primary)
+                    .lightSweep(in: Capsule(), delay: 1.2, repeatEvery: 3.5)
             case .profile:
                 Button("Devam") { saveProfileDraft(); go(.survey) }
                     .buttonStyle(.primary)
                     .disabled(ProfileDraft.validName(name) == nil)
                     .opacity(ProfileDraft.validName(name) == nil ? 0.5 : 1)
+                    .lightSweep(ProfileDraft.validName(name) != nil, in: Capsule())
             case .survey:
-                Button("Devam") { saveRouteChoice(); go(.cloud) }
+                Button("Devam") { advanceSurvey() }
                     .buttonStyle(.primary)
-                    .disabled(needsRouteChoice)
-                    .opacity(needsRouteChoice ? 0.5 : 1)
-                // Rota tercihi boş kalır; açılışta bir kez sorulur.
-                Button("Şimdilik geç") {
-                    preferences = TravelPreferences()
-                    go(.cloud)
+                    .lightSweep(surveyPage == .persona || surveyPage == .route, in: Capsule(),
+                                delay: surveyPage == .persona ? 1.8 : 0)
+                if surveyPage != .persona {
+                    Button("Şimdilik geç") {
+                        autoAdvance?.cancel()
+                        preferences = TravelPreferences()
+                        go(.cloud)
+                    }
+                        .font(.tBodyStrong)
+                        .foregroundStyle(Color.ink2)
                 }
-                    .font(.tBodyStrong)
-                    .foregroundStyle(Color.ink2)
             case .cloud:
-                Button("Devam") { finishSetup(); go(.done) }.buttonStyle(.primary)
+                Button("Devam") { finishSetup(); go(.done) }
+                    .buttonStyle(.primary)
+                    .lightSweep(cloudStatus == .available, in: Capsule())
             case .done:
-                Button("İlk seyahatimi planla") { onFinish(true) }.buttonStyle(.primary)
+                Button("İlk seyahatimi planla") { onFinish(true) }
+                    .buttonStyle(.primary)
+                    .lightSweep(in: Capsule(), delay: 1.5, repeatEvery: 4)
                 Button("Sonra") { onFinish(false) }
                     .font(.tBodyStrong)
                     .foregroundStyle(Color.ink2)
@@ -142,44 +161,121 @@ struct OnboardingView: View {
 
     private func go(_ next: Step) {
         isNameFocused = false
-        withAnimation(.spring(duration: 0.4)) { step = next }
+        if next == .survey && step.rawValue < Step.survey.rawValue { surveyPage = .companion }
+        turn(forward: next.rawValue > step.rawValue) { step = next }
+        if next == .done {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                confettiShots += 1
+            }
+        }
+    }
+
+    /// Yatay kaydırma: sağa geri, ankette sola ileri. Yolcu kartında kart kendisi sürüklendiği için kapalı.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 24).onEnded { value in
+            let dx = value.translation.width
+            let dy = value.translation.height
+            guard abs(dx) > 80, abs(dx) > abs(dy) * 1.8 else { return }
+            guard !(step == .survey && surveyPage == .persona) else { return }
+            if dx > 0 {
+                if step != .welcome && step != .done { goBack() }
+            } else if step == .survey {
+                advanceSurvey()
+            }
+        }
+    }
+
+    /// Zemindeki ışığın rengi: adıma ve anket sorusuna göre değişir.
+    private var ambientTint: Accent {
+        switch step {
+        case .welcome: .blue
+        case .profile: Accent.cycle(profile.colorIndex)
+        case .survey:
+            switch surveyPage {
+            case .companion: .green
+            case .frequency: .orange
+            case .interests: .purple
+            case .route: .green
+            case .persona: .blue
+            }
+        case .cloud: cloudStatus == .available ? .green : .blue
+        case .done: .orange
+        }
+    }
+
+    private var ambientSecondary: Accent {
+        switch ambientTint {
+        case .blue: .purple
+        case .green: .blue
+        case .orange: .purple
+        case .purple: .orange
+        case .gray: .blue
+        }
+    }
+
+    private func goBack() {
+        autoAdvance?.cancel()
+        if step == .survey, let previous = surveyPage.previous() {
+            turn(forward: false) { surveyPage = previous }
+        } else {
+            go(Step(rawValue: step.rawValue - 1) ?? .welcome)
+        }
+    }
+
+    /// Önce yönü ayarlar, sonraki karede geçişi başlatır; böylece çıkan sayfa da doğru yöne kayar.
+    private func turn(forward: Bool, _ change: @escaping () -> Void) {
+        isForward = forward
+        Task { @MainActor in
+            withAnimation(.spring(duration: 0.45, bounce: 0.15)) { change() }
+        }
+    }
+
+    private var pageTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        let insertion: Edge = isForward ? .trailing : .leading
+        let removal: Edge = isForward ? .leading : .trailing
+        return .asymmetric(insertion: .move(edge: insertion).combined(with: .opacity),
+                           removal: .move(edge: removal).combined(with: .opacity))
     }
 
     // MARK: 1 · Tanıtım
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Image(systemName: "airplane.departure")
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(Accent.blue.base)
-                .frame(width: 72, height: 72)
-                .background(Accent.blue.tint, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            TakeoffIcon()
+                .glowHalo(true, color: Accent.blue.base, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .padding(.top, 16) // hale, kaydırma alanının üst kenarında kesilmesin
+                .staggered(0)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Gezzy'ye hoş geldin").font(.tDisplay).foregroundStyle(Color.ink)
+                    .staggered(1)
                 Text("Seyahatin öncesi, sırası ve sonrası — ekibinle, tek yerde.")
                     .font(.tBody)
                     .foregroundStyle(Color.ink2)
+                    .staggered(2)
             }
             VStack(spacing: 12) {
-                featureRow("map.fill", .green, String(localized: "Plan ve harita"),
+                featureRow(0, "map.fill", .green, String(localized: "Plan ve harita"),
                            String(localized: "Günlere durak ekle; rota açılış saatlerine ve en kısa yürüyüşe göre dizilsin, harita internetsiz de açılsın."))
-                featureRow("airplane", .blue, String(localized: "Uçuş ve konaklama"),
+                featureRow(1, "airplane", .blue, String(localized: "Uçuş ve konaklama"),
                            String(localized: "Uçuşu elle yaz ya da e-bilet, ekran görüntüsü veya Wallet kartından içe aktar."))
-                featureRow("chart.pie.fill", .orange, String(localized: "Bütçe ve hesaplaşma"),
+                featureRow(2, "chart.pie.fill", .orange, String(localized: "Bütçe ve hesaplaşma"),
                            String(localized: "Masrafları böl, makbuzu okut; kimin kime ne borçlu olduğu tek dokunuşta."))
-                featureRow("person.text.rectangle.fill", .purple, String(localized: "Vize ve belgeler"),
+                featureRow(3, "person.text.rectangle.fill", .purple, String(localized: "Vize ve belgeler"),
                            String(localized: "Pasaportuna göre vize durumu, Schengen 90/180 sayacı, belge kasası."))
-                featureRow("person.2.fill", .green, String(localized: "Ekip"),
+                featureRow(4, "person.2.fill", .green, String(localized: "Ekip"),
                            String(localized: "Seyahati iCloud ile paylaş; herkes aynı planı anında görsün."))
             }
         }
     }
 
-    private func featureRow(_ symbol: String, _ accent: Accent, _ title: String, _ text: String) -> some View {
+    private func featureRow(_ index: Int, _ symbol: String, _ accent: Accent, _ title: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(accent.base)
+                .symbolEffect(.bounce, value: step == .welcome)
                 .frame(width: 40, height: 40)
                 .background(accent.tint, in: RoundedRectangle(cornerRadius: Radius.thumb, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
@@ -189,6 +285,7 @@ struct OnboardingView: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+        .staggered(3 + index, from: .trailing)
     }
 
     // MARK: 2 · Profil
@@ -200,6 +297,15 @@ struct OnboardingView: View {
 
             HStack(spacing: 16) {
                 AvatarView(member: previewMember, size: 64)
+                    .keyframeAnimator(initialValue: CGFloat(1), trigger: profile.colorIndex) { avatar, scale in
+                        avatar.scaleEffect(scale)
+                    } keyframes: { _ in
+                        KeyframeTrack {
+                            CubicKeyframe(1.18, duration: 0.12)
+                            SpringKeyframe(1, duration: 0.45, spring: .bouncy)
+                        }
+                    }
+                    .glowHalo(true, color: Accent.cycle(profile.colorIndex).base, in: Circle())
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Adın", text: $name)
                         .font(.tTitle)
@@ -285,95 +391,35 @@ struct OnboardingView: View {
     // MARK: 3 · Anket
 
     private var survey: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            stepTitle(String(localized: "Nasıl seyahat ediyorsun?"), String(localized: "Birkaç kısa soru; uygulamayı sana göre açarız. Tercihlerin cihazında kalır; rota paylaşımı yalnızca izin verirsen."))
-
-            question(String(localized: "Genelde kiminle?")) {
-                chips(TravelPreferences.Companion.allCases, selected: { preferences.companion == $0 }, title: companionTitle) {
-                    preferences.companion = preferences.companion == $0 ? nil : $0
-                }
-            }
-            question(String(localized: "Yılda kaç kez yurt dışına çıkıyorsun?")) {
-                chips(TravelPreferences.Frequency.allCases, selected: { preferences.frequency == $0 }, title: frequencyTitle) {
-                    preferences.frequency = preferences.frequency == $0 ? nil : $0
-                }
-            }
-            question(String(localized: "En çok neyde yardım istersin?"), note: String(localized: "Birden fazla seçebilirsin; ilk seçtiğin, seyahat açılınca ilk gelir.")) {
-                chips(TravelPreferences.Interest.allCases, selected: { preferences.interests.contains($0) }, title: interestTitle) {
-                    preferences.toggle($0)
-                }
-            }
-            if !entitlements.isPremium {
-                RouteSharingPrompt(choice: $routeChoice)
-            }
-        }
+        SurveyPageView(page: surveyPage, preferences: $preferences,
+                       me: previewMember, onPicked: scheduleAutoAdvance)
+            .transition(pageTransition)
     }
 
-    /// Premium değilse rota sorusu cevaplanmadan devam edilmez.
-    private var needsRouteChoice: Bool { !entitlements.isPremium && routeChoice == nil }
+    private var surveyPages: [SurveyPage] { SurveyPage.pages }
+    private var surveyIndex: Int { surveyPages.firstIndex(of: surveyPage) ?? 0 }
+    private var surveyFraction: Double { Double(surveyIndex) / Double(max(1, surveyPages.count - 1)) }
 
-    private func saveRouteChoice() {
-        guard !entitlements.isPremium, let routeChoice else { return }
-        RouteReporter.shared.setChoice(routeChoice)
-        if routeChoice == .yes {
-            // Daha önce bitmiş seyahatler de gönderilsin.
+    private func advanceSurvey() {
+        autoAdvance?.cancel()
+        if let next = surveyPage.next() {
+            turn(forward: true) { surveyPage = next }
+        } else {
+            // Daha önce bitmiş seyahatler de gönderilsin (kullanıcı kapatmadıysa).
             Task { await RouteReporter.shared.run(store: store) }
+            go(.cloud)
         }
     }
 
-    private func question<Content: View>(_ title: String, note: String? = nil, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.tBodyStrong).foregroundStyle(Color.ink)
-            if let note { Text(note).font(.caption).foregroundStyle(Color.ink3) }
-            content()
-        }
-    }
-
-    private func chips<Item: Hashable>(_ items: [Item], selected: @escaping (Item) -> Bool, title: @escaping (Item) -> String,
-                                       action: @escaping (Item) -> Void) -> some View {
-        FlowLayout(spacing: 8) {
-            ForEach(items, id: \.self) { item in
-                let isOn = selected(item)
-                Button {
-                    withAnimation(.spring(duration: 0.25)) { action(item) }
-                } label: {
-                    Text(title(item))
-                        .font(.system(.subheadline, weight: .medium))
-                        .foregroundStyle(isOn ? Color.onInk : Color.ink)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(isOn ? Color.ink : Color.tray, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-        }
-    }
-
-    private func companionTitle(_ value: TravelPreferences.Companion) -> String {
-        switch value {
-        case .solo: String(localized: "Yalnız")
-        case .partner: "Partnerimle"
-        case .friends: String(localized: "Arkadaşlarla")
-        case .family: "Ailemle"
-        }
-    }
-
-    private func frequencyTitle(_ value: TravelPreferences.Frequency) -> String {
-        switch value {
-        case .once: "1 kez ya da daha az"
-        case .fewTimes: "2–3 kez"
-        case .often: String(localized: "4 ve üzeri")
-        }
-    }
-
-    private func interestTitle(_ value: TravelPreferences.Interest) -> String {
-        switch value {
-        case .planning: "Rota ve plan"
-        case .money: String(localized: "Bütçe ve masraf")
-        case .visa: String(localized: "Vize ve belgeler")
-        case .packing: String(localized: "Valiz")
-        case .memories: String(localized: "Anılar")
+    /// Tek seçimli soruda seçimin animasyonu görünsün diye kısa bir bekleyişten sonra ilerler.
+    private func scheduleAutoAdvance() {
+        guard surveyPage.advancesOnSelection else { return }
+        autoAdvance?.cancel()
+        let page = surveyPage
+        autoAdvance = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 650))
+            guard !Task.isCancelled, step == .survey, surveyPage == page else { return }
+            advanceSurvey()
         }
     }
 
@@ -387,8 +433,12 @@ struct OnboardingView: View {
                 Image(systemName: cloudSymbol)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(cloudStatus == .available ? Accent.green.base : Color.food)
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.pulse, isActive: cloudStatus == .checking)
                     .frame(width: 44, height: 44)
                     .background((cloudStatus == .available ? Accent.green.tint : Accent.orange.tint), in: Circle())
+                    .glowHalo(cloudStatus == .available, color: Accent.green.base, in: Circle())
+                    .sensoryFeedback(.success, trigger: cloudStatus == .available) { _, isOn in isOn }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(cloudTitle).font(.tBodyStrong).foregroundStyle(Color.ink)
                     Text(cloudDetail).font(.caption).foregroundStyle(Color.ink2).fixedSize(horizontal: false, vertical: true)
@@ -409,6 +459,11 @@ struct OnboardingView: View {
             }
 
             notificationsRow
+
+            Label("Rotan anonim olarak Gezzy'ye gider; Profil'den kapatabilirsin.", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                .font(.caption)
+                .foregroundStyle(Color.ink2)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -487,16 +542,21 @@ struct OnboardingView: View {
     private var done: some View {
         VStack(alignment: .leading, spacing: 20) {
             AvatarView(member: store.me, size: 72)
+                .glowHalo(true, color: Accent.orange.base, in: Circle())
+                .padding(.top, 16)
+                .staggered(0)
             stepTitle(String(localized: "Hazırsın, \(store.me.name)!"),
                       cloudStatus == .available
                         ? String(localized: "Profilin iCloud hesabına bağlandı. İlk seyahatini planla ya da bir arkadaşının davetini aç.")
                         : String(localized: "Profilin bu cihazda hazır. iCloud'a giriş yapınca seyahatlerin kendiliğinden eşitlenmeye başlar."))
+            .staggered(1)
             VStack(alignment: .leading, spacing: 10) {
                 tip("hand.tap.fill", String(localized: "Bir seyahat kartına dokun; plan, bütçe, valiz ve vize sekmeleri açılır."))
                 tip("person.crop.circle", String(localized: "Sağ üstteki avatarından profiline, pasaportuna ve gezdiğin ülkelere ulaşırsın."))
                 tip("square.and.arrow.up", String(localized: "Ekip sekmesinden seyahati iCloud ile paylaşıp arkadaşlarını davet et."))
             }
             .tray(padding: 16)
+            .staggered(2)
         }
     }
 

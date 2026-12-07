@@ -7,7 +7,7 @@ import UserNotifications
 @main
 struct GezzyApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var store = TripStore()
+    @State private var store = AppServices.store
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -18,16 +18,24 @@ struct GezzyApp: App {
                 .environment(\.locale, AppFormat.locale)
                 .tint(Color.ink)
                 .task {
+                    #if DEBUG
+                    DemoSeed.installIfRequested(store: store)
+                    #endif
                     // Premium durumu diğer başlangıç işlerini bekletmeden yüklenir.
                     async let premiumLoaded: Void = Entitlements.shared.load()
+                    // Kilitliyken (arka planda) açıldıysak seyahatler cihaz açılınca okunur; boş depoyla
+                    // eşitleme, bildirim ya da widget güncellemesi yapılmaz.
+                    store.reloadIfNeeded()
+                    await store.waitUntilLoaded()
                     WidgetBridge.shared.tripsChanged(store.trips)
-                    await CloudSync.shared.start(with: store)
+                    // Arka plan görevi zaten başlattıysa tüm seyahatler yeniden çekilip gönderilmez.
+                    await CloudSync.shared.startOrRefresh(with: store)
+                    await AlbumUploader.shared.start(store: store)
                     NotificationScheduler.shared.documentsChanged(store.me.passport)
                     NotificationScheduler.shared.tripsChanged(store.trips)
                     LiveActivityController.refresh(trips: store.trips)
-                    await premiumLoaded
-                    // StoreKit cevabından önceki çalıştırmalar erken döner; yükleme bitince tekrar.
                     await RouteReporter.shared.run(store: store)
+                    await premiumLoaded
                 }
                 .onOpenURL { url in
                     if let link = TripLink(url: url) {
@@ -38,16 +46,21 @@ struct GezzyApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { store.flush() }
+            if phase == .background {
+                store.flush()
+                AlbumBackground.schedule()
+            }
             if phase == .active {
+                // Yedek: koruma bildirimi kaçtıysa öne gelişte yeniden okunur.
+                store.reloadIfNeeded()
                 NotificationScheduler.shared.appBecameActive()
                 Task { await CloudSync.shared.refresh() }
+                AlbumUploader.shared.kick()
                 LiveActivityController.refresh(trips: store.trips)
                 // Abonelik bitişi `Transaction.updates` ile gelmez; ön plana gelişte yeniden bakılır.
-                Task {
-                    await Entitlements.shared.refresh()
-                    await RouteReporter.shared.run(store: store)
-                }
+                Task { await Entitlements.shared.refresh() }
+                Task { await RouteReporter.shared.run(store: store) }
+                Task { await PhotosExporter.shared.mirrorAll(store: store) }
             }
         }
     }
@@ -60,6 +73,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         UNUserNotificationCenter.current().delegate = self
         // CloudKit sessiz bildirimleri için (kullanıcıdan izin gerektirmez).
         application.registerForRemoteNotifications()
+        // Arka plan görevleri dönmeden önce kaydedilmeli.
+        AlbumBackground.register()
         return true
     }
 

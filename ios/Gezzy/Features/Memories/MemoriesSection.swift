@@ -19,6 +19,7 @@ struct MemoriesSection: View {
     @Environment(\.tripPalette) private var palette
     let trip: Trip
 
+    /// Etiketsiz anlar; durak etiketleri `rederive()` içinde güncel duraklarla uygulanır.
     @State private var moments: [PhotoClusterer.Moment]?
     @State private var viewer: PhotoViewerContext?
     @State private var studioRequest: StudioRequest?
@@ -28,8 +29,12 @@ struct MemoriesSection: View {
     private var prefs: MemoryPrefs { .shared }
 
     private struct Derived {
+        /// Duraklarla etiketlenmiş tüm anlar (gizlenenler dahil).
+        var labeled: [PhotoClusterer.Moment]
         var visible: [PhotoClusterer.Moment]
-        var highlights: [MemoryHighlights.Highlight]
+        var days: [MemoryHighlights.DayHighlight]
+        var places: [PlaceMemories.Place]
+        var discoveries: [PlaceMemories.Place]
         var hiddenCount: Int
     }
 
@@ -37,6 +42,8 @@ struct MemoriesSection: View {
         // Tercihler body'de okunur; favori/gizle değişince türetilenler yenilenir.
         let hidden = prefs.hidden(trip.id)
         let favorites = prefs.favorites(trip.id)
+        // Albüm görünürlüğü (onay, üyelik, dosyalar) değişince yer kartları yenilenir.
+        let albumKey = SharedAlbum.canView(store.me.id, in: trip) ? SharedAlbum.visiblePhotos(in: trip).map(\.fileName) : []
         ModuleCard(String(localized: "Anılar"), symbol: "photo.on.rectangle.angled") {
             if !library.canRead {
                 permissionPrompt
@@ -57,13 +64,15 @@ struct MemoriesSection: View {
             shareRow
             SharedAlbumCard(trip: trip)
             if CommunityService.shared.isConfigured && CommunityPlaces.canContribute(trip) {
-                CommunityShareCard(trip: trip, verified: CommunityPlaces.verifiedStops(in: trip, moments: moments ?? []))
+                CommunityShareCard(trip: trip, verified: CommunityPlaces.verifiedStops(in: trip, moments: derived?.labeled ?? []))
             }
         }
-        .task(id: "\(trip.id)-\(library.status.rawValue)-\(library.revision)-\(trip.stops.count)") { await load() }
+        .task(id: "\(trip.id)-\(library.status.rawValue)-\(library.revision)") { await load() }
         .onChange(of: moments, initial: true) { rederive() }
         .onChange(of: hidden) { rederive() }
         .onChange(of: favorites) { rederive() }
+        .onChange(of: albumKey) { rederive() }
+        .onChange(of: trip.stops) { rederive() }
         // Albüm açıldıysa (ör. ekipten biri onay verdi) eksik fotoğrafları yükle; kullanılmayanları temizle.
         .task(id: "\(trip.id)-\(SharedAlbum.canView(store.me.id, in: trip))-\(library.status.rawValue)") {
             AlbumSync.shared.pruneOrphans(store: store)
@@ -74,7 +83,7 @@ struct MemoriesSection: View {
                 .environment(store)
         }
         .fullScreenCover(item: $studioRequest) { request in
-            ShareStudioView(trip: trip, request: request, moments: moments)
+            ShareStudioView(trip: trip, request: request, moments: derived?.labeled ?? moments)
                 .environment(store)
                 .environment(\.tripPalette, palette)
                 .environment(\.tripTint, tint)
@@ -108,8 +117,17 @@ struct MemoriesSection: View {
 
     @ViewBuilder
     private func content(_ derived: Derived) -> some View {
-        if !derived.highlights.isEmpty {
-            HighlightsStrip(trip: trip, highlights: derived.highlights, onOpen: { viewer = $0 }, onCreateCard: openStudio)
+        if !derived.days.isEmpty {
+            HighlightsStrip(trip: trip, highlights: derived.days, onOpen: { viewer = $0 }, onCreateCard: openStudio)
+        }
+        if !derived.places.isEmpty {
+            PlacesStrip(title: "Yerler", places: derived.places, fallbackName: { _ in "" }, onOpen: { viewer = $0 })
+        }
+        if !derived.discoveries.isEmpty {
+            PlacesStrip(title: "Keşfettiklerin", places: derived.discoveries, fallbackName: discoveryName, onOpen: { viewer = $0 })
+                .task(id: derived.discoveries.map(\.id)) {
+                    await PlaceNamer.shared.resolve(derived.discoveries.map(\.center))
+                }
         }
         MemoryJournal(trip: trip, moments: derived.visible, onOpen: { viewer = $0 },
                       hiddenCount: derived.hiddenCount) {
@@ -131,13 +149,25 @@ struct MemoriesSection: View {
         .buttonStyle(.plain)
     }
 
+    private func discoveryName(_ place: PlaceMemories.Place) -> String {
+        if let name = PlaceNamer.shared.name(for: place.center) { return name }
+        let number = (trip.days().firstIndex { Calendar.current.isDate($0, inSameDayAs: place.days.first ?? trip.startDate) } ?? 0) + 1
+        return String(localized: "Keşif · \(number). gün")
+    }
+
     private func rederive() {
-        guard let moments, !moments.isEmpty else { derived = nil; return }
+        guard let unlabeled = moments, !unlabeled.isEmpty else { derived = nil; return }
+        // Etiketler her seferinde güncel duraklarla yeniden hesaplanır (anlar × duraklar, ucuz).
+        let moments = PhotoClusterer.label(unlabeled, stops: trip.stops)
         let hidden = prefs.hidden(trip.id)
         let allIDs = Set(moments.flatMap(\.photoIDs))
+        let album = SharedAlbum.canView(store.me.id, in: trip) ? SharedAlbum.visiblePhotos(in: trip) : []
         derived = Derived(
+            labeled: moments,
             visible: Self.visible(moments, hidden: hidden),
-            highlights: MemoryHighlights.pick(moments: moments, favorites: prefs.favorites(trip.id), hidden: hidden),
+            days: MemoryHighlights.days(moments: moments, favorites: prefs.favorites(trip.id), hidden: hidden),
+            places: PlaceMemories.places(moments: moments, stops: trip.stops, album: album, hidden: hidden),
+            discoveries: PlaceMemories.discoveries(moments: moments, hidden: hidden),
             hiddenCount: hidden.intersection(allIDs).count)
     }
 
@@ -190,7 +220,7 @@ struct MemoriesSection: View {
     private func load() async {
         guard library.canRead else { return }
         let photos = await library.photos(for: trip)
-        let grouped = PhotoClusterer.label(PhotoClusterer.moments(photos), stops: trip.stops)
+        let grouped = PhotoClusterer.moments(photos)
         withAnimation { moments = grouped }
     }
 }
